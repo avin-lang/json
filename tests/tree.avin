@@ -62,7 +62,11 @@ data TrRaw(id: int, payload: Json) derives JsonEncoder, JsonDecoder
 
 data TrDefaults(a: int, b: int = a + 1, c: string = "c", d: Vector[int] = []) derives JsonEncoder, JsonDecoder
 
-data TrHidden(shown: int, @JsonOmit cache: string = "fresh", @JsonKey("x") renamed: int) derives JsonEncoder, JsonDecoder
+data TrHidden(
+    shown: int,
+    @JsonOmit cache: string = "fresh",
+    @JsonKey("x") renamed: int
+) derives JsonEncoder, JsonDecoder
 
 data TrSparse(name: string, @JsonOmitNone email: Option[string], phone: Option[string]) derives JsonEncoder, JsonDecoder
 
@@ -172,7 +176,10 @@ treeScalars()
     TrScalars(false, -2147483648, long(-9223372036854775807) - 1, -0.0, "é\n\"\\"),
     "{\"b\":false,\"i\":-2147483648,\"n\":-9223372036854775808,\"x\":-0.0,\"s\":\"é\\n\\\"\\\\\"}"
   )
-  sameTree(TrScalars(true, 2147483647, long(9223372036854775807), 1e300, "😀"), "{\"b\":true,\"i\":2147483647,\"n\":9223372036854775807,\"x\":1e+300,\"s\":\"😀\"}")
+  sameTree(
+    TrScalars(true, 2147483647, long(9223372036854775807), 1e300, "😀"),
+    "{\"b\":true,\"i\":2147483647,\"n\":9223372036854775807,\"x\":1e+300,\"s\":\"😀\"}"
+  )
 
 @test("a value at the top is any encodable type, not only a derived one")
 treeTopLevel()
@@ -252,7 +259,10 @@ unknownFields()
   val noisy = "{\"x\":{\"street\":1,\"y\":[[],[{}]]},\"city\":\"c\",\"n\":null,\"street\":\"s\",\"t\":true,\"z\":-1.5e3}"
   assertEq(json.decode[TrAddress](tree(noisy)), Ok(TrAddress("s", "c")))
   assertEq(json.decode[TrAddress](tree(noisy)), json.decode[TrAddress](noisy))
-  assertEq(json.decode[TrAddress](tree("{\"a\":[],\"b\":{},\"street\":\"s\",\"c\":[[[]]],\"city\":\"c\",\"d\":{\"e\":{}}}")), Ok(TrAddress("s", "c")))
+  assertEq(
+    json.decode[TrAddress](tree("{\"a\":[],\"b\":{},\"street\":\"s\",\"c\":[[[]]],\"city\":\"c\",\"d\":{\"e\":{}}}")),
+    Ok(TrAddress("s", "c"))
+  )
 
 @test("a class decodes through its constructor from a tree and encodes its parameters to one")
 treeClasses()
@@ -298,7 +308,10 @@ subtreeErrors()
   val message = tree("{\"method\":\"open\",\"id\":1,\"params\":{\"textDocument\":{\"uri\":5}}}")
   val params = message.get("params").get
   assertEq(failsAs[TrDocument]("{\"textDocument\":{\"uri\":5}}"), "textDocument.uri: expected a string, found a number")
-  assertEq(json.decode[TrDocument](params).err.map(e -> s"$e"), Some("textDocument.uri: expected a string, found a number"))
+  assertEq(
+    json.decode[TrDocument](params).err.map(e -> s"$e"),
+    Some("textDocument.uri: expected a string, found a number")
+  )
   assertEq(
     json.decode[TrMessage](message).err.map(e -> s"$e"),
     Some("params.textDocument.uri: expected a string, found a number")
@@ -310,24 +323,36 @@ subtreeErrors()
 errors()
   assertEq(failsAs[TrAddress]("{\"street\":\"s\"}"), "missing field \"city\"")
   assertEq(failsAs[TrAddress]("{}"), "missing field \"street\"")
-  assertEq(failsAs[TrPerson]("{\"full_name\":\"A\",\"age\":1,\"home\":{\"city\":\"c\"}}"), "home: missing field \"street\"")
+  assertEq(
+    failsAs[TrPerson]("{\"full_name\":\"A\",\"age\":1,\"home\":{\"city\":\"c\"}}"),
+    "home: missing field \"street\""
+  )
   assertEq(failsAs[TrAddress]("{\"street\":null,\"city\":\"c\"}"), "street: expected a string, found null")
   assertEq(failsAs[TrAddress]("[]"), "expected an object, found an array")
   assertEq(failsAs[TrAddress]("\"x\""), "expected an object, found a string")
   assertEq(failsAs[TrAddress]("null"), "expected an object, found null")
   assertEq(failsAs[Vector[int]]("{}"), "expected an array, found an object")
   assertEq(failsAs[Vector[int]]("[1,\"a\"]"), "[1]: expected a number, found a string")
-  assertEq(failsAs[TrLists]("{\"v\":[],\"l\":[],\"nested\":[[{\"kind\":\"circle\",\"radius\":\"r\"}]]}"), "nested[0][0].radius: expected a number, found a string")
+  assertEq(
+    failsAs[TrLists]("{\"v\":[],\"l\":[],\"nested\":[[{\"kind\":\"circle\",\"radius\":\"r\"}]]}"),
+    "nested[0][0].radius: expected a number, found a string"
+  )
   assertEq(failsAs[TrAddress]("{\"street\":\"a\",\"street\":\"b\",\"city\":\"c\"}"), "duplicate field \"street\"")
   assertEq(failsAs[TrShape]("{\"kind\":\"blob\"}"), "kind: unknown variant \"blob\"")
   assertEq(failsAs[TrShape]("{\"radius\":1.0,\"kind\":\"circle\"}"), "expected \"kind\" first, naming the variant")
   assertEq(failsAs[TrShape]("{}"), "expected \"kind\" first, naming the variant")
-  assertEq(failsAs[TrMaps]("{\"byName\":{},\"byId\":{\"x\":\"v\"},\"big\":{}}"), "byId.x: the key \"x\" is not a key of this map's type")
+  assertEq(
+    failsAs[TrMaps]("{\"byName\":{},\"byId\":{\"x\":\"v\"},\"big\":{}}"),
+    "byId.x: the key \"x\" is not a key of this map's type"
+  )
   assertEq(failsAs[TrColor]("{\"type\":1}"), "type: expected a string, found a number")
 
 @test("an error in the element of a list names its index, from a tree and from text alike")
 indexes()
-  assertEq(failsAs[List[TrAddress]]("[{\"street\":\"s\",\"city\":\"c\"},{\"street\":1,\"city\":\"c\"}]"), "[1].street: expected a string, found a number")
+  assertEq(
+    failsAs[List[TrAddress]]("[{\"street\":\"s\",\"city\":\"c\"},{\"street\":1,\"city\":\"c\"}]"),
+    "[1].street: expected a string, found a number"
+  )
   assertEq(failsAs[Vector[Vector[int]]]("[[1],[2,\"x\"]]"), "[1][1]: expected a number, found a string")
   assertEq(failsAs[HashMap[string, Vector[int]]]("{\"k\":[0,{}]}"), "k[1]: expected a number, found an object")
 
@@ -416,7 +441,10 @@ oneValue()
 
 @test("a large tree decodes and encodes through a tree as through text, and the two agree")
 large()
-  val items = Vector.tabulate(5000, i -> TrItem(i, s"item$i", Vector.tabulate(i % 4, k -> s"t$k"), TrPoint(real(i) / 4.0, real(-i))))
+  val items = Vector.tabulate(
+    5000,
+    i -> TrItem(i, s"item$i", Vector.tabulate(i % 4, k -> s"t$k"), TrPoint(real(i) / 4.0, real(-i)))
+  )
   val text = json.encode(items)
   val built = json.toTree(items)
   assertEq(built, tree(text))

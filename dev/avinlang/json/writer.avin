@@ -46,7 +46,11 @@ class JsonWriter(out: Writer, val omitNone: bool = false, private val building: 
 
   private end()
     val top = open.remove(open.length - 1)
-    put(if top.isObject then Obj(Vector.tabulate(top.items.length, i -> (top.keys(i), top.items(i)))) else Arr(top.items.toVector))
+    put(
+      if top.isObject then Obj(
+        Vector.tabulate(top.items.length, i -> (top.keys(i), top.items(i)))
+      ) else Arr(top.items.toVector)
+    )
 
   beginObject()
     if building
