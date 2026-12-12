@@ -2,7 +2,7 @@ module tests
 
 // The feature `http`: a response whose body is a value encoded as JSON, and a request's body decoded
 // as a type, with a JSON error for a body of the wrong type or one that does not decode.
-import avin.net.http.{Response, Router, Route, ServerRequest}
+import avin.net.http.{Handler, Response, ServerRequest}
 import dev.avinlang.json
 import dev.avinlang.json.{Json, JsonDecoder, JsonEncoder, JsonOmitNone}
 import dev.avinlang.json.http.{BodyError, isJsonType, jsonResponse, Malformed, UnsupportedType}
@@ -148,11 +148,13 @@ private create(request: ServerRequest) -> Response = request.jsonBody[NewTodo]()
   Ok(t) -> jsonResponse(201, t, omitNone = true)
   Err(r) -> r
 
-@test("a router's handler takes a body and answers JSON, or the body's error")
-throughRouter()
-  val router = Router([Route.post("/todos", create)])
-  val ok = router.handle(post("{\"title\":\"milk\"}"))
+@test("a handler matching on method and path takes a body and answers JSON, or the body's error")
+throughHandler()
+  val handler: Handler = request ->
+    if request.method == "POST" && request.path == "/todos" then create(request)
+    else Response.text(404, "Not Found")
+  val ok = handler(post("{\"title\":\"milk\"}"))
   assertEq(ok.status, 201)
   assertEq(ok.text, "{\"title\":\"milk\"}")
-  assertEq(router.handle(post("{\"title\":3}")).status, 400)
-  assertEq(router.handle(post("{}", Some("text/csv"))).status, 415)
+  assertEq(handler(post("{\"title\":3}")).status, 400)
+  assertEq(handler(post("{}", Some("text/csv"))).status, 415)

@@ -336,7 +336,7 @@ The module **`dev.avinlang.json.http`** joins the derived codecs to the standard
 server, `avin.net.http`:
 
 ```avin
-import avin.net.http.{Response, Route, Router, ServerRequest}
+import avin.net.http.{Handler, Response, ServerRequest}
 import dev.avinlang.json.{JsonDecoder, JsonEncoder}
 import dev.avinlang.json.http.jsonResponse
 
@@ -346,7 +346,9 @@ create(request: ServerRequest) -> Response = request.jsonBody[NewTodo]() match
   Ok(todo) -> jsonResponse(201, todo, omitNone = true)
   Err(answer) -> answer
 
-val router = Router([Route.post("/todos", create)])
+val handler: Handler = request ->
+  if request.method == "POST" && request.path == "/todos" then create(request)
+  else Response.text(404, "Not Found")
 ```
 
 | Call | Gives |
