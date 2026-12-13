@@ -2,8 +2,7 @@ module dev.avinlang.json.http
 
 // JSON over the standard library's HTTP server: a response whose body is a value encoded as JSON, and
 // a request's body decoded as a type, a body that is not JSON answered with a JSON error a client can
-// read. The module is the package's feature `http`, so a program that uses JSON without HTTP compiles
-// none of it.
+// read.
 
 import avin.net.http.{Response, ServerRequest}
 import dev.avinlang.json
