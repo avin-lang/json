@@ -1,14 +1,16 @@
 // Decoding speed: a program's own types decoded from text, against the same text parsed to a `Json`
-// tree. Three documents: 10,000 records of a type of twelve fields (strings, numbers, an optional, a
-// nested type, a vector), and 2,000 records of a type of forty fields, written in order and again
-// with each record's keys reversed; the first is also parsed with no type, and decoded from that
-// tree. Each is decoded `rounds` times (the first argument, 15 by default) and the fastest and the
+// tree. The documents: 10,000 records of a type of twelve fields (strings, numbers, an optional, a
+// nested type, a vector); 2,000 records of a type of forty fields, written in order, with each
+// record's keys reversed, and with them shuffled; and 5,000 records of a type of twenty fields each
+// renamed by `@JsonKey`, in order and shuffled. The first is also parsed with no type, and decoded
+// from that tree. Each is decoded `rounds` times (the first argument, 15 by default) and the fastest and the
 // median round are printed in milliseconds. Run it built with `-O2`: `avin run bench/decode -O2`.
 import dev.avinlang.json
 import dev.avinlang.json.Json
 import dev.avinlang.json.JsonDecoder
 import dev.avinlang.json.JsonEncoder
 import dev.avinlang.json.JsonError
+import dev.avinlang.json.JsonKey
 import avin.time
 
 data Address(street: string, city: string, zip: int) derives JsonEncoder, JsonDecoder
@@ -70,6 +72,60 @@ data Wide(
     f38: int,
     field39: bool
 ) derives JsonEncoder, JsonDecoder
+
+// Every field renamed, as a type written for an API of snake-case names is.
+data Renamed(
+    @JsonKey("user_id") userId: long,
+    @JsonKey("first_name") firstName: string,
+    @JsonKey("last_name") lastName: string,
+    @JsonKey("email_address") emailAddress: string,
+    @JsonKey("phone_number") phoneNumber: string,
+    @JsonKey("street_address") streetAddress: string,
+    @JsonKey("postal_code") postalCode: int,
+    @JsonKey("country_code") countryCode: string,
+    @JsonKey("is_active") isActive: bool,
+    @JsonKey("is_verified") isVerified: bool,
+    @JsonKey("login_count") loginCount: int,
+    @JsonKey("last_login_at") lastLoginAt: string,
+    @JsonKey("created_at") createdAt: string,
+    @JsonKey("updated_at") updatedAt: string,
+    @JsonKey("account_balance") accountBalance: long,
+    @JsonKey("credit_limit") creditLimit: long,
+    @JsonKey("preferred_language") preferredLanguage: string,
+    @JsonKey("time_zone") timeZone: string,
+    @JsonKey("referral_code") referralCode: string,
+    @JsonKey("marketing_opt_in") marketingOptIn: bool
+) derives JsonEncoder, JsonDecoder
+
+renamed(i: int) -> Renamed = Renamed(
+  long(i),
+  s"First$i",
+  s"Last$i",
+  s"user$i@example.com",
+  s"+1-555-${i % 10000}",
+  s"${i % 900} Elm Street",
+  10000 + i % 90000,
+  "US",
+  i % 2 == 0,
+  i % 3 == 0,
+  i % 500,
+  "2026-12-15T10:00:00Z",
+  "2025-01-01T00:00:00Z",
+  "2026-12-16T00:00:00Z",
+  long(i) * 31,
+  long(i) * 1000,
+  "en",
+  "UTC",
+  s"R$i",
+  i % 5 == 0
+)
+
+// `text`, an array of objects, with each object's members in the order `order` gives for its count.
+reorderedText(text: string, order: int -> Vector[int]) -> string = json.parse(text).ok.get match
+  Json.Arr(items) -> Json.Arr(items.map(item -> item match
+    Json.Obj(members) -> Json.Obj(order(members.length).map(i -> members(i)))
+    other -> other)).render
+  other -> other.render
 
 customer(i: int) -> Customer = Customer(
   long(i) * 7919,
@@ -148,15 +204,29 @@ main(args: Vector[string])
   println(s"customers: ${customers.byteLength} bytes, wide: ${wides.byteLength} bytes")
   timed("typed 12 fields x 10000", rounds, () -> json.decode[Vector[Customer]](customers).ok.get.length)
   timed("typed 40 fields x 2000", rounds, () -> json.decode[Vector[Wide]](wides).ok.get.length)
-  val reversed = json.parse(wides).ok.get match
-    Json.Arr(items) -> Json.Arr(items.map(item -> item match
-      Json.Obj(members) -> Json.Obj(members.reverse)
-      other -> other)).render
-    other -> other.render
+  val reversed = reorderedText(wides, n -> Vector.tabulate(n, i -> n - 1 - i))
   timed(
     "typed 40 fields x 2000, keys in reverse order",
     rounds,
     () -> json.decode[Vector[Wide]](reversed).ok.get.length
+  )
+  val shuffled = reorderedText(wides, n -> Vector.tabulate(n, i -> (i * 7 + 1) % n))
+  timed(
+    "typed 40 fields x 2000, keys shuffled",
+    rounds,
+    () -> json.decode[Vector[Wide]](shuffled).ok.get.length
+  )
+  val renames = json.encode(Vector.tabulate(5000, renamed))
+  timed(
+    "typed 20 renamed fields x 5000",
+    rounds,
+    () -> json.decode[Vector[Renamed]](renames).ok.get.length
+  )
+  val renamesShuffled = reorderedText(renames, n -> Vector.tabulate(n, i -> (i * 7 + 1) % n))
+  timed(
+    "typed 20 renamed fields x 5000, keys shuffled",
+    rounds,
+    () -> json.decode[Vector[Renamed]](renamesShuffled).ok.get.length
   )
   timed("untyped parse of the 12-field text", rounds, () -> if json.parse(customers).isOk then 1 else 0)
   val tree = json.parse(customers).ok.get

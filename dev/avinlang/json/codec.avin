@@ -97,18 +97,68 @@ private omitted(f: FieldShape) -> bool
     i += 1
   false
 
-// Whether some field of `v` is named in JSON by a `@JsonKey`, so two of its fields may share a key.
-private renames(v: VariantShape) -> bool
+// A variant's fields by their names in JSON, built once for each deriving type. A name is the first
+// field not marked `@JsonOmit` that has it, so a `@JsonKey` naming a field after another field's name
+// leaves that name the earlier field's. The table is open-addressed, at most a quarter full, keyed by
+// `nameHash`, so a key is found in about one probe whatever order the keys come in.
+private class KeyTable(
+  // Each field's name in JSON, by its position in the variant.
+  val names: Array[string],
+  // Whether each field is the one its name finds: not omitted and the first such with that name.
+  val named: Array[bool],
+  // Each field's index, for `ShapeBuilder.next`.
+  val indices: Array[int],
+  // Each slot's field position plus one, 0 where empty, and the hash of that field's name.
+  private val slots: Array[int],
+  private val hashes: Array[int],
+  private val mask: int
+)
+
+// The slot a name of hash `h` is looked for first: the hash's high bits after a Fibonacci multiply,
+// as the multiply in `nameHash` leaves its low bits depending only on the bytes' low bits.
+private firstSlot(h: int, mask: int) -> int = ((h *% -1640531535) >> 16) & mask
+
+impl KeyTable
+  // The position of the field the name `r` last moved past finds, or -1 for none.
+  find(r: JsonReader) -> int
+    val h = r.nameHashCode()
+    var s = firstSlot(h, mask)
+    var p = slots(s)
+    while p != 0
+      if hashes(s) == h && r.nameIs(names(p - 1)) then return p - 1
+      s = (s + 1) & mask
+      p = slots(s)
+    -1
+
+// `v`'s table.
+private keyTable(v: VariantShape) -> KeyTable
   val fields = v.fields
+  val n = fields.length
+  var size = 8
+  while size < 4 * n
+    size *= 2
+  val names = Array.tabulate(n, i -> keyOf(fields(i)))
+  val named = Array.fill(n, false)
+  val indices = Array.tabulate(n, i -> fields(i).index)
+  val slots = Array.fill(size, 0)
+  val hashes = Array.fill(size, 0)
   var i = 0
-  while i < fields.length
-    val annotations = fields(i).annotations
-    var k = 0
-    while k < annotations.length
-      if annotations(k) is _: JsonKey then return true
-      k += 1
+  while i < n
+    if !omitted(fields(i))
+      val h = nameHash(names(i))
+      var s = firstSlot(h, size - 1)
+      var taken = false
+      while slots(s) != 0 && !taken
+        if names(slots(s) - 1) == names(i)
+          taken = true
+        else
+          s = (s + 1) & (size - 1)
+      if !taken
+        slots(s) = i + 1
+        hashes(s) = h
+        named(i) = true
     i += 1
-  false
+  KeyTable(names, named, indices, slots, hashes, size - 1)
 
 private nameOf(v: VariantShape) -> string = v.annotation[JsonKey]().map(k -> k.name).getOrElse(v.name)
 
@@ -291,19 +341,18 @@ impl FieldWriter
 // `whenMissing`, or is an error naming it. The deriving type keeps `Missable`'s default, `None`, unless
 // it implements `Missable` itself.
 derive JsonDecoder for T
-  static decode(r: JsonReader) -> Result[T, JsonError] = T.build(FieldReader(r))
+  // Each variant's `KeyTable`, built the first time the type decodes.
+  static lazy val keyTables: Vector[KeyTable] = T.shape().variants.map(keyTable)
+  static decode(r: JsonReader) -> Result[T, JsonError] = T.build(FieldReader(r, keyTables))
 
 //
 // Each key is compared with the fields' names straight from the text, making no string of it. A key is
 // the first field not marked `@JsonOmit` whose name it is. Since a writer most often keeps a type's
-// fields in order, the field after the one the last key named is tried first; it is taken at once
-// where no field is renamed by a `@JsonKey`, as no two fields then share a name, and otherwise the
-// fields are tried in order, as they are for a key out of order.
-private class FieldReader(private val r: JsonReader)
-  // The field the next key most likely names, and whether the variant renames a field: 0 for no, 1
-  // for yes, -1 before it is looked at.
+// fields in order, the field after the one the last key named is tried first, with one compare; any
+// other key is looked up in the variant's `KeyTable`.
+private class FieldReader(private val r: JsonReader, private val tables: Vector[KeyTable])
+  // The position of the field the next key most likely names.
   private var expected = 0
-  private var renamed = -1
 
 impl ShapeBuilder[JsonError] for FieldReader
   variant(t: TypeShape) -> Result[int, JsonError]
@@ -317,23 +366,17 @@ impl ShapeBuilder[JsonError] for FieldReader
       None -> Err(r.error(s"unknown variant \"$name\"").inField(tag))
 
   next(v: VariantShape) -> Result[Option[int], JsonError]
-    val fields = v.fields
-    val n = fields.length
+    val table = tables(v.index)
+    val n = table.names.length
     while r.nextName()?
-      if expected < n
-        val f = fields(expected)
-        if r.nameIs(keyOf(f)) && !omitted(f)
-          if renamed < 0 then renamed = if renames(v) then 1 else 0
-          if renamed == 0
-            expected += 1
-            return Ok(Some(f.index))
-      var i = 0
-      while i < n
-        val f = fields(i)
-        if r.nameIs(keyOf(f)) && !omitted(f)
-          expected = i + 1
-          return Ok(Some(f.index))
-        i += 1
+      val e = expected
+      if e < n && table.named(e) && r.nameIs(table.names(e))
+        expected = e + 1
+        return Ok(Some(table.indices(e)))
+      val i = table.find(r)
+      if i >= 0
+        expected = i + 1
+        return Ok(Some(table.indices(i)))
       r.skipValue()?
     Ok(None)
 

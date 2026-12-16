@@ -54,6 +54,18 @@ private val MemberValue = 7
 private val NameInPlace = 0
 private val NameAsText = 1
 
+// A hash of a name's UTF-8 bytes, an FNV-1a step for each byte then its length mixed in: what a
+// derived decoder's table of field names is keyed by. `JsonReader.nameHashCode` gives the same for the
+// name it moved past, wherever that lies.
+private nameHash(name: string) -> int
+  val n = name.byteLength
+  var h = 0
+  var i = 0
+  while i < n
+    h = (h ^ int(name.byteAt(i))) *% 16777619
+    i += 1
+  h ^ n
+
 // A source with nothing in it, behind a reader of text already in hand.
 private object NoInput: Reader
   override read(max: int) -> Result[Array[byte], IoError] = Ok(Array.empty[byte]())
@@ -197,6 +209,23 @@ class JsonReader(
       if scratch(i) != name.byteAt(i) then return false
       i += 1
     true
+
+  // The `nameHash` of the name `nextName` moved past, read where it lies.
+  private nameHashCode() -> int
+    if nameKind == NameAsText then return nameHash(nameText)
+    var h = 0
+    if textWhole
+      var i = textStart
+      while i < textEnd
+        h = (h ^ int(textChunk(i))) *% 16777619
+        i += 1
+      return h ^ (textEnd - textStart)
+    val n = scratch.length
+    var i = 0
+    while i < n
+      h = (h ^ int(scratch(i))) *% 16777619
+      i += 1
+    h ^ n
 
   // The next value, which must be a string.
   readString() -> Result[string, JsonError] = next()? match
