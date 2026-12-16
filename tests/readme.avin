@@ -82,3 +82,27 @@ jsonLines()
     j -> j.get("event") == Some(Json.str("finished"))
   )
   assertEq(finished.map(j -> j("id").asInt.get), [1, 3])
+
+// The README's schema example's `Guest`, in the module `tests` here rather than `app`.
+data Guest(@JsonKey("full_name") name: string, age: int, home: Option[string] = None) derives JsonEncoder, JsonDecoder
+
+@test("the README's schema example: a field with a default is not required to read")
+readmeSchema()
+  val expected = """
+    {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$ref": "#/$defs/tests.Guest",
+      "$defs": {
+        "tests.Guest": {
+          "type": "object",
+          "properties": {
+            "full_name": {"type": "string"},
+            "age": {"type": "integer", "minimum": -2147483648, "maximum": 2147483647},
+            "home": {"anyOf": [{"type": "string"}, {"type": "null"}]}
+          },
+          "required": ["full_name", "age"]
+        }
+      }
+    }
+    """
+  assertEq(json.decoderSchema[Guest]().toJson(), json.parse(expected).ok.get)

@@ -2,7 +2,8 @@
 
 JSON for Avin: `Json` values, reading text with the line and column of any error, writing compact,
 indented or ASCII text, the accessors that take a value apart, a streaming reader that reads a
-document of any size as it arrives, and encoders and decoders derived for a program's own types.
+document of any size as it arrives, and encoders and decoders derived for a program's own types, with the JSON
+Schema of what each writes and reads.
 
 The package's module is **`dev.avinlang.json`**, written in Avin; the import binds `json`. A program
 depends on it in its `avin.hocon`:
@@ -330,6 +331,68 @@ message, `textDocument.uri: expected a string, found a number`.
 A NaN or an infinity, which text writes as `null`, is `Null`. `omitNone` is as in `encode`.
 `JsonWriter.toTree()` is the writer behind it, whose `tree()` is the value written.
 
+## Schemas
+
+```text
+encoderSchema[A: JsonEncoder](omitNone: bool = false) -> JsonSchema
+decoderSchema[A: JsonDecoder]() -> JsonSchema
+JsonSchema.toJson() -> Json   // a JSON Schema 2020-12 document
+```
+
+The derivation that writes a type's encoder and decoder also describes what they write and read, as
+data: a `JsonSchema` is the value's own `root`, a `SchemaType`, and the named definitions it reaches,
+each a `SchemaDef` of `SchemaVariant`s of `SchemaField`s (a key, a schema, and whether it is
+required). `toJson()` renders it as a JSON Schema 2020-12 document, and `SchemaType.toJson()` one
+schema alone.
+
+```avin
+data Guest(@JsonKey("full_name") name: string, age: int, home: Option[string] = None) derives JsonEncoder, JsonDecoder
+
+json.decoderSchema[Guest]().toJson()  // wrapped here:
+// {"$schema": "https://json-schema.org/draft/2020-12/schema", "$ref": "#/$defs/app.Guest",
+//  "$defs": {"app.Guest": {"type": "object", "properties": {"full_name": {"type": "string"},
+//    "age": {"type": "integer", "minimum": -2147483648, "maximum": 2147483647},
+//    "home": {"anyOf": [{"type": "string"}, {"type": "null"}]}}, "required": ["full_name", "age"]}}}
+```
+
+| A type | Its schema |
+| --- | --- |
+| `bool`, `real`, `string` | `{"type": "boolean"}`, `{"type": "number"}`, `{"type": "string"}` |
+| `int`, `long` | `{"type": "integer"}` with the type's `minimum` and `maximum`, so the two differ |
+| `Option[A]` | `anyOf` `A`'s and `{"type": "null"}`; an `Option` of an `Option` is no more than nullable, since `null` is its only `None` |
+| `Vector[A]`, `List[A]` | `{"type": "array", "items": …}` |
+| A map | `{"type": "object", "additionalProperties": …}`, the values' schema; a key is any string |
+| `Json`, and a hand-written impl that does not give one | `{}`, any value |
+| A type deriving the codec | `{"$ref": "#/$defs/<name>"}`, its definition under `$defs` |
+
+The choices behind it:
+
+- **A deriving type is a named definition, keyed by the instance.** The templates name it by
+  `T.typeOf()`, the exact instance, spelt with its modules by `qualifiedText()`: `app.Item`,
+  `app.Box[int]`, `app.Box[avin.Option[int]]`. Two instances of one generic type are two definitions,
+  and two types of one name in two modules are two. A type is entered before its fields are
+  described, so a type met again while its own definition is being made, directly or through
+  another, is a reference: recursion ends at the name. Definitions are listed in the order first met.
+  In a `$ref` the name is a JSON pointer token, percent-encoded where a URI fragment may not hold a
+  byte, so `app.Box[int]` is `#/$defs/app.Box%5Bint%5D`.
+- **The encoder's schema and the decoder's are two schemas**, since what is written and what is read
+  differ. Written, every field is required but a `@JsonOmitNone` field that may be `None`, and with
+  `omitNone` every field that may be `None`; an object has no members but its fields
+  (`"additionalProperties": false`). Read, a field is required unless it has a default or its type
+  answers `whenMissing` (an `Option` does); an object is open, since the decoder skips a key no field
+  has. A `@JsonOmit` field is in neither.
+- **A type of several variants is a `oneOf`** of one object per variant with fields, its tag
+  `{"const": "<variant>"}` and required. The variants without fields are one object together, the tag
+  `{"enum": [...]}` of their names, placed where the first of them is; a type whose variants all lack
+  fields is that one object. A type of one variant has no tag. That the decoder wants the tag first
+  is not said: JSON Schema has no order of members.
+- **A field of a schema not known may be `None`**: under `omitNone`, a field whose type is a
+  hand-written impl that gives no schema is not required, since its `isJsonNone` may say yes.
+- **The schema is a pair of defaulted statics**, `JsonEncoder.jsonEncoderSchema(defs)` and
+  `JsonDecoder.jsonDecoderSchema(defs)`, so a hand-written impl says nothing and is any value, or
+  overrides one to give its schema: a `SchemaType` alone, or a definition of its own, entered with
+  `defs.enter(id)`, given with `defs.define(def)` and referred to with `defs.ref(id)`.
+
 ## Over HTTP
 
 The module **`dev.avinlang.json.http`** joins the derived codecs to the standard library's HTTP
@@ -378,7 +441,8 @@ A `BodyError`'s `status` and `response` give its status and that answer.
 
 `avin test` in this directory runs the package's tests, in `tests/`; `tests/readme.avin` holds this
 page's examples; `tests/tree.avin` holds decoding from and encoding to a `Json` value, each shape of
-type checked against its text.
+type checked against its text; `tests/schema.avin` holds schemas, each rendered document compared
+whole, with `tests/other/` a second module whose types share names with the first.
 
 Decision: decoding from a tree is a `JsonReader` over the tree, not a second decoder, so a derived
 decoder has one path whatever the source; and the encoder to a tree is the one encoder writing to a

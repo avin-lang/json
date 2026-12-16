@@ -1,0 +1,9 @@
+module tests.other
+
+// Types of a second module for the schema tests: an `Item` and a `Crate` whose names the module `tests`
+// uses too, so a schema reaching both keeps each its own definition.
+import dev.avinlang.json.{JsonEncoder, JsonDecoder}
+
+data Item(label: string) derives JsonEncoder, JsonDecoder
+
+data Crate[A](inner: A) derives JsonEncoder, JsonDecoder

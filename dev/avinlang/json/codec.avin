@@ -12,12 +12,17 @@ import avin.io.Reader
 trait JsonEncoder
   encode(out: JsonWriter)
   isJsonNone() -> bool = false
+  // The schema of what `encode` writes, adding the definitions it reaches to `defs`: a derived
+  // encoder's is its definition's reference, and a hand-written impl's is `Anything` unless it says.
+  static jsonEncoderSchema(defs: SchemaDefs) -> SchemaType = Anything
 
 // A value read from JSON. The value of a field absent from the input is the core's `Missable` answer
 // for its type, the one every format's decoder shares: `Some(None)` for an `Option`, and otherwise
 // `None`, an absence that is an error.
 trait JsonDecoder: Missable
   static decode(r: JsonReader) -> Result[Self, JsonError]
+  // The schema of what `decode` reads, as `JsonEncoder.jsonEncoderSchema` is of what is written.
+  static jsonDecoderSchema(defs: SchemaDefs) -> SchemaType = Anything
 
 // A field's or a variant's name in JSON, in place of its name in the program.
 data JsonKey(name: string)
@@ -168,39 +173,49 @@ private tagOf(t: TypeShape) -> string = t.annotation[JsonTag]().map(tag -> tag.k
 // string, a `Json` as itself.
 
 impl JsonEncoder for bool
+  static jsonEncoderSchema(defs: SchemaDefs) -> SchemaType = BoolType
   encode(out: JsonWriter) = out.bool(self)
   isJsonNone() -> bool = false
 
 impl JsonDecoder for bool
+  static jsonDecoderSchema(defs: SchemaDefs) -> SchemaType = BoolType
   static decode(r: JsonReader) -> Result[bool, JsonError] = r.readBool()
 
 impl JsonEncoder for int
+  static jsonEncoderSchema(defs: SchemaDefs) -> SchemaType = IntType
   encode(out: JsonWriter) = out.long(long(self))
   isJsonNone() -> bool = false
 
 impl JsonDecoder for int
+  static jsonDecoderSchema(defs: SchemaDefs) -> SchemaType = IntType
   static decode(r: JsonReader) -> Result[int, JsonError] = r.readInt()
 
 impl JsonEncoder for long
+  static jsonEncoderSchema(defs: SchemaDefs) -> SchemaType = LongType
   encode(out: JsonWriter) = out.long(self)
   isJsonNone() -> bool = false
 
 impl JsonDecoder for long
+  static jsonDecoderSchema(defs: SchemaDefs) -> SchemaType = LongType
   static decode(r: JsonReader) -> Result[long, JsonError] = r.readLong()
 
 // A NaN or an infinity, which JSON cannot write, is written `null`, and does not read back as a `real`.
 impl JsonEncoder for real
+  static jsonEncoderSchema(defs: SchemaDefs) -> SchemaType = RealType
   encode(out: JsonWriter) = out.real(self)
   isJsonNone() -> bool = false
 
 impl JsonDecoder for real
+  static jsonDecoderSchema(defs: SchemaDefs) -> SchemaType = RealType
   static decode(r: JsonReader) -> Result[real, JsonError] = r.readReal()
 
 impl JsonEncoder for string
+  static jsonEncoderSchema(defs: SchemaDefs) -> SchemaType = StringType
   encode(out: JsonWriter) = out.string(self)
   isJsonNone() -> bool = false
 
 impl JsonDecoder for string
+  static jsonDecoderSchema(defs: SchemaDefs) -> SchemaType = StringType
   static decode(r: JsonReader) -> Result[string, JsonError] = r.readString()
 
 impl JsonEncoder for Json
@@ -214,17 +229,20 @@ impl Missable for Json
 // An `Option` is `null` when it is `None`, and its value otherwise; a field of an `Option` type absent
 // from the input is `None`.
 impl[A: JsonEncoder] JsonEncoder for Option[A]
+  static jsonEncoderSchema(defs: SchemaDefs) -> SchemaType = nullable(A.jsonEncoderSchema(defs))
   encode(out: JsonWriter) = self match
     Some(a) -> a.encode(out)
     None -> out.writeNull()
   override isJsonNone() -> bool = self is None
 
 impl[A: JsonDecoder] JsonDecoder for Option[A]
+  static jsonDecoderSchema(defs: SchemaDefs) -> SchemaType = nullable(A.jsonDecoderSchema(defs))
   static decode(r: JsonReader) -> Result[Option[A], JsonError] =
     if r.takeNull() then Ok(None) else A.decode(r).map(a -> Some(a))
 
 // A vector and a list are arrays, the path of an error in an element naming its index.
 impl[A: JsonEncoder] JsonEncoder for Vector[A]
+  static jsonEncoderSchema(defs: SchemaDefs) -> SchemaType = ArrayType(A.jsonEncoderSchema(defs))
   encode(out: JsonWriter)
     out.beginArray()
     for a in self
@@ -232,6 +250,7 @@ impl[A: JsonEncoder] JsonEncoder for Vector[A]
     out.endArray()
 
 impl[A: JsonDecoder] JsonDecoder for Vector[A]
+  static jsonDecoderSchema(defs: SchemaDefs) -> SchemaType = ArrayType(A.jsonDecoderSchema(defs))
   static decode(r: JsonReader) -> Result[Vector[A], JsonError] = decodeElements[A](r)
 
 private decodeElements[A: JsonDecoder](r: JsonReader) -> Result[Vector[A], JsonError]
@@ -242,6 +261,7 @@ private decodeElements[A: JsonDecoder](r: JsonReader) -> Result[Vector[A], JsonE
   Ok(items.toVector)
 
 impl[A: JsonEncoder] JsonEncoder for List[A]
+  static jsonEncoderSchema(defs: SchemaDefs) -> SchemaType = ArrayType(A.jsonEncoderSchema(defs))
   encode(out: JsonWriter)
     out.beginArray()
     for a in self
@@ -249,6 +269,7 @@ impl[A: JsonEncoder] JsonEncoder for List[A]
     out.endArray()
 
 impl[A: JsonDecoder] JsonDecoder for List[A]
+  static jsonDecoderSchema(defs: SchemaDefs) -> SchemaType = ArrayType(A.jsonDecoderSchema(defs))
   static decode(r: JsonReader) -> Result[List[A], JsonError] = decodeElements[A](r).map(items -> items.toList)
 
 // A type whose values are an object's keys: a string as itself, and an `int` or a `long` as its
@@ -274,22 +295,28 @@ impl JsonMapKey for long
 // typed as the `Map` trait, as a map literal is, is written whatever map it is, and is read as the
 // map a literal of that type builds, a hash map.
 impl[K: JsonMapKey, A: JsonEncoder] JsonEncoder for Map[K, A]
+  static jsonEncoderSchema(defs: SchemaDefs) -> SchemaType = MapType(A.jsonEncoderSchema(defs))
   encode(out: JsonWriter) = encodeEntries(out, self.iterator())
   isJsonNone() -> bool = false
 
 impl[K: JsonMapKey, A: JsonDecoder] JsonDecoder for Map[K, A]
+  static jsonDecoderSchema(defs: SchemaDefs) -> SchemaType = MapType(A.jsonDecoderSchema(defs))
   static decode(r: JsonReader) -> Result[Map[K, A], JsonError] = decodeEntries(r, Map.newBuilder[K, A]())
 
 impl[K: JsonMapKey, A: JsonEncoder] JsonEncoder for HashMap[K, A]
+  static jsonEncoderSchema(defs: SchemaDefs) -> SchemaType = MapType(A.jsonEncoderSchema(defs))
   encode(out: JsonWriter) = encodeEntries(out, self.iterator())
 
 impl[K: JsonMapKey, A: JsonDecoder] JsonDecoder for HashMap[K, A]
+  static jsonDecoderSchema(defs: SchemaDefs) -> SchemaType = MapType(A.jsonDecoderSchema(defs))
   static decode(r: JsonReader) -> Result[HashMap[K, A], JsonError] = decodeEntries(r, HashMap.newBuilder[K, A]())
 
 impl[K: JsonMapKey, A: JsonEncoder] JsonEncoder for TreeMap[K, A]
+  static jsonEncoderSchema(defs: SchemaDefs) -> SchemaType = MapType(A.jsonEncoderSchema(defs))
   encode(out: JsonWriter) = encodeEntries(out, self.iterator())
 
 impl[K: JsonMapKey, A: JsonDecoder] JsonDecoder for TreeMap[K, A]
+  static jsonDecoderSchema(defs: SchemaDefs) -> SchemaType = MapType(A.jsonDecoderSchema(defs))
   static decode(r: JsonReader) -> Result[TreeMap[K, A], JsonError] = decodeEntries(r, TreeMap.newBuilder[K, A]())
 
 private encodeEntries[K: JsonMapKey, A: JsonEncoder](out: JsonWriter, entries: Iterator[(K, A)])
@@ -318,6 +345,12 @@ derive JsonEncoder for T
     T.walk(self, FieldWriter(out, T.shape()))
     out.endObject()
 
+  // The type's definition, made the first time a schema meets this instance.
+  static jsonEncoderSchema(defs: SchemaDefs) -> SchemaType
+    val me = T.typeOf()
+    if defs.enter(me) then defs.define(T.walkShape(EncoderSchema(defs, DefBuilder(me, T.shape()))).result())
+    defs.ref(me)
+
 private data FieldWriter(out: JsonWriter, shape: TypeShape)
 
 impl ShapeVisitor for FieldWriter
@@ -344,6 +377,12 @@ derive JsonDecoder for T
   // Each variant's `KeyTable`, built the first time the type decodes.
   static lazy val keyTables: Vector[KeyTable] = T.shape().variants.map(keyTable)
   static decode(r: JsonReader) -> Result[T, JsonError] = T.build(FieldReader(r, keyTables))
+
+  // The type's definition, made the first time a schema meets this instance.
+  static jsonDecoderSchema(defs: SchemaDefs) -> SchemaType
+    val me = T.typeOf()
+    if defs.enter(me) then defs.define(T.walkShape(DecoderSchema(defs, DefBuilder(me, T.shape()))).result())
+    defs.ref(me)
 
 //
 // Each key is compared with the fields' names straight from the text, making no string of it. A key is

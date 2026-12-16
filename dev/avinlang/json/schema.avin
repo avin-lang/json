@@ -1,0 +1,248 @@
+module dev.avinlang.json
+
+// The schema of what a type's encoder writes or its decoder reads, made from the same derivation as
+// the codecs, and its rendering as a JSON Schema (draft 2020-12) document.
+//
+// A type deriving `JsonEncoder` or `JsonDecoder` is a named definition, referred to by name wherever
+// it is met, so a recursive type ends at its own name. A definition is named for the instance it
+// describes, `T.typeOf()`, spelt with its modules: `app.Item`, `app.Box[int]` and
+// `app.Box[avin.Option[int]]` are three definitions, and two `Item`s of two modules are two.
+
+// What a JSON value of one type may be.
+data SchemaType
+  // Any value at all: the schema of a hand-written impl that does not give one, and of `Json`.
+  Anything
+  BoolType
+  // A whole number within an `int`'s range.
+  IntType
+  // A whole number within a `long`'s range.
+  LongType
+  RealType
+  StringType
+  // `null`, or a value of `of`: an `Option`.
+  NullableType(of: SchemaType)
+  // An array of values of `items`: a `Vector` or a `List`.
+  ArrayType(items: SchemaType)
+  // An object whose every member's value is of `values`: a map.
+  MapType(values: SchemaType)
+  // The definition named `name` in the same `JsonSchema`.
+  RefType(name: string)
+
+// A named definition: a type deriving the codec. A type of several variants writes its variant's
+// name under `tag`; a type of one has no tag.
+data SchemaDef(name: string, id: FieldType, tag: Option[string], variants: Vector[SchemaVariant])
+
+// A variant, under its name in JSON, and its fields in order.
+data SchemaVariant(name: string, fields: Vector[SchemaField])
+
+// A field, under its key in JSON. `required` is whether every object of its variant has it.
+data SchemaField(key: string, schema: SchemaType, required: bool)
+
+// A whole schema: the value's own `root`, and every definition it reaches, in the order they were
+// first met. `closed` is whether an object has no members but its fields, as an encoder writes it; a
+// decoder's objects are open, since a decoder skips a key no field has.
+data JsonSchema(root: SchemaType, defs: Vector[SchemaDef], closed: bool)
+
+// The definitions a schema is being made of. A static `jsonEncoderSchema` or `jsonDecoderSchema` is
+// handed it, to add the definitions its type reaches and return its type's schema; a hand-written
+// impl may give its own schema by overriding it, with or without a definition of its own.
+class SchemaDefs(val omitNone: bool)
+  private var ids: HashMap[FieldType, int] = HashMap()
+  private val defs: Buffer[SchemaDef] = Buffer()
+
+impl SchemaDefs
+  // Whether `id` is met for the first time. It is entered either way, so a type reached again while
+  // its definition is being made is referred to, not described again.
+  enter(id: FieldType) -> bool
+    if ids.get(id) is Some(_) then return false
+    ids = ids.updated(id, defs.length)
+    defs.addOne(SchemaDef(id.qualifiedText(), id, None, Vector()))
+    true
+
+  // Gives the definition of a type entered before.
+  define(d: SchemaDef) = ids.get(d.id) match
+    Some(i) -> defs(i) = d
+    None -> fail(s"${d.name} was not entered")
+
+  // The reference to the definition of `id`.
+  ref(id: FieldType) -> SchemaType = RefType(id.qualifiedText())
+
+  // The schema of `root`, with every definition entered.
+  schema(root: SchemaType, closed: bool) -> JsonSchema = JsonSchema(root, defs.toVector, closed)
+
+// The schema of what `A`'s encoder writes. With `omitNone`, as `encode`'s, a field that may be `None`
+// is not required.
+encoderSchema[A: JsonEncoder](omitNone: bool = false) -> JsonSchema
+  val defs = SchemaDefs(omitNone)
+  val root = A.jsonEncoderSchema(defs)
+  defs.schema(root, true)
+
+// The schema of what `A`'s decoder reads.
+decoderSchema[A: JsonDecoder]() -> JsonSchema
+  val defs = SchemaDefs(false)
+  val root = A.jsonDecoderSchema(defs)
+  defs.schema(root, false)
+
+// `null` or `of`; an `Option` of an `Option` is no more than nullable, as `null` is its only `None`.
+private nullable(of: SchemaType) -> SchemaType = of match
+  NullableType(_) -> of
+  _ -> NullableType(of)
+
+// Whether a value of the schema may be an `Option`'s `None`, which a writer omitting `None` leaves out:
+// a nullable one, or one not known.
+private mayBeNone(s: SchemaType) -> bool = s match
+  NullableType(_) -> true
+  Anything -> true
+  _ -> false
+
+// Collects one definition while its type's shape is walked.
+private class DefBuilder(private val id: FieldType, private val shape: TypeShape)
+  private val variants: Buffer[SchemaVariant] = Buffer()
+  private var fields: Buffer[SchemaField] = Buffer()
+
+impl DefBuilder
+  field(key: string, schema: SchemaType, required: bool) = fields.addOne(SchemaField(key, schema, required))
+
+  finish(v: VariantShape)
+    variants.addOne(SchemaVariant(nameOf(v), fields.toVector))
+    fields = Buffer()
+
+  result() -> SchemaDef =
+    val tag = if shape.variantCount > 1 then Some(tagOf(shape)) else None
+    SchemaDef(id.qualifiedText(), id, tag, variants.toVector)
+
+// Walks a type for its encoder's definition: a field is required unless it may be left out as `None`.
+private class EncoderSchema(private val defs: SchemaDefs, private val build: DefBuilder)
+
+impl ShapeTypeVisitor for EncoderSchema
+  variant(v: VariantShape) -> EncoderSchema = self
+  finish(v: VariantShape) -> EncoderSchema
+    build.finish(v)
+    self
+
+impl EncoderSchema
+  result() -> SchemaDef = build.result()
+
+  field[F: JsonEncoder](f: FieldShape) -> EncoderSchema
+    if !f.has(JsonOmit)
+      val s = F.jsonEncoderSchema(defs)
+      build.field(keyOf(f), s, !((defs.omitNone || f.has(JsonOmitNone)) && mayBeNone(s)))
+    self
+
+// Walks a type for its decoder's definition: a field is required unless it has a default or its type
+// a `whenMissing`.
+private class DecoderSchema(private val defs: SchemaDefs, private val build: DefBuilder)
+
+impl ShapeTypeVisitor for DecoderSchema
+  variant(v: VariantShape) -> DecoderSchema = self
+  finish(v: VariantShape) -> DecoderSchema
+    build.finish(v)
+    self
+
+impl DecoderSchema
+  result() -> SchemaDef = build.result()
+
+  field[F: JsonDecoder](f: FieldShape) -> DecoderSchema
+    if !f.has(JsonOmit)
+      build.field(keyOf(f), F.jsonDecoderSchema(defs), !f.hasDefault && F.whenMissing() is None)
+    self
+
+private val SchemaDialect: string = "https://json-schema.org/draft/2020-12/schema"
+
+impl JsonSchema
+  // The definition named `name`.
+  definition(name: string) -> Option[SchemaDef] = defs.find(d -> d.name == name)
+
+  // The schema as a JSON Schema 2020-12 document: the root's keywords, after `$schema`, and every
+  // definition under `$defs`, each referred to as `#/$defs/<name>`.
+  toJson() -> Json
+    val members = Buffer[(string, Json)]()
+    members.addOne(("$schema", Json.Str(SchemaDialect)))
+    for m in typeMembers(root) do members.addOne(m)
+    if defs.length > 0
+      members.addOne(("$defs", Json.Obj(defs.map(d -> (d.name, defJson(d, closed))))))
+    Json.Obj(members.toVector)
+
+impl SchemaType
+  // The schema as a JSON Schema 2020-12 subschema; a `RefType` refers to `#/$defs/<name>`.
+  toJson() -> Json = Json.Obj(typeMembers(self))
+
+private typeMembers(s: SchemaType) -> Vector[(string, Json)] = s match
+  Anything -> Vector()
+  BoolType -> Vector(("type", Json.Str("boolean")))
+  IntType -> Vector(
+    ("type", Json.Str("integer")),
+    ("minimum", Json.num(-2147483647 - 1)),
+    ("maximum", Json.num(2147483647))
+  )
+  LongType ->
+    Vector(
+      ("type", Json.Str("integer")),
+      ("minimum", Json.num(long(-9223372036854775807) - 1)),
+      ("maximum", Json.num(long(9223372036854775807)))
+    )
+  RealType -> Vector(("type", Json.Str("number")))
+  StringType -> Vector(("type", Json.Str("string")))
+  NullableType(of) -> Vector(("anyOf", Json.Arr(Vector(of.toJson(), Json.obj(("type", Json.Str("null")))))))
+  ArrayType(items) -> Vector(("type", Json.Str("array")), ("items", items.toJson()))
+  MapType(values) -> Vector(("type", Json.Str("object")), ("additionalProperties", values.toJson()))
+  RefType(name) -> Vector(("$ref", Json.Str("#/$defs/" + refFragment(name))))
+
+// A definition: one object schema per variant with fields, and one for every variant without fields
+// together, its tag one of their names, placed where the first of them is; several are `oneOf` them.
+private defJson(d: SchemaDef, closed: bool) -> Json
+  val alternatives = Buffer[Json]()
+  val bare = d.variants.filter(v -> v.fields.length == 0).map(v -> Json.Str(v.name))
+  var bareDone = false
+  for v in d.variants
+    d.tag match
+      Some(tag) ->
+        if v.fields.length > 0
+          alternatives.addOne(objectJson(Some((tag, Json.obj(("const", Json.Str(v.name))))), v.fields, closed))
+        else if !bareDone
+          bareDone = true
+          alternatives.addOne(objectJson(Some((tag, Json.obj(("enum", Json.Arr(bare))))), Vector(), closed))
+      None -> alternatives.addOne(objectJson(None, v.fields, closed))
+  if alternatives.length == 1 then alternatives(0) else Json.obj(("oneOf", Json.Arr(alternatives.toVector)))
+
+// An object of the fields, after the tag where there is one; the tag is always required.
+private objectJson(tag: Option[(string, Json)], fields: Vector[SchemaField], closed: bool) -> Json
+  val properties = Buffer[(string, Json)]()
+  val required = Buffer[Json]()
+  if tag is Some((key, schema))
+    properties.addOne((key, schema))
+    required.addOne(Json.Str(key))
+  for f in fields
+    properties.addOne((f.key, f.schema.toJson()))
+    if f.required then required.addOne(Json.Str(f.key))
+  val members = Buffer[(string, Json)]()
+  members.addOne(("type", Json.Str("object")))
+  if properties.length > 0 then members.addOne(("properties", Json.Obj(properties.toVector)))
+  if required.length > 0 then members.addOne(("required", Json.Arr(required.toVector)))
+  if closed then members.addOne(("additionalProperties", Json.Bool(false)))
+  Json.Obj(members.toVector)
+
+private val UpperHex: string = "0123456789ABCDEF"
+
+// A definition's name as a URI fragment's JSON pointer token: `~` and `/` escaped as the pointer
+// escapes them, and every byte a fragment may not hold, such as `[`, `]` and a space, percent-encoded.
+private refFragment(name: string) -> string
+  val out = StringWriter()
+  val n = name.byteLength
+  var i = 0
+  while i < n
+    val b = int(name.byteAt(i))
+    if b == int('~') then out.write("~0")
+    else if b == int('/') then out.write("~1")
+    else if fragmentByte(b) then out.writeChar(char(b))
+    else
+      out.writeChar('%')
+      out.writeChar(UpperHex.charAt(b >> 4))
+      out.writeChar(UpperHex.charAt(b & 15))
+    i += 1
+  out.text
+
+private fragmentByte(b: int) -> bool =
+  int('a') <= b <= int('z') || int('A') <= b <= int('Z') || int('0') <= b <= int('9') || "-._!$&'()*+,;=:@".indexOf(
+    char(b)
+  ) >= 0

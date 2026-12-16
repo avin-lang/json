@@ -1,0 +1,561 @@
+module tests
+
+// The schemas of encoders and decoders: every built-in type's, a derived type's definition with its
+// keys, required fields and nullable ones, a type of several variants with its tag and its variants
+// without fields as one enumeration, generic instances, direct and mutual recursion, types of one
+// name in two modules, nested collections, hand-written impls, and each rendered as JSON Schema
+// 2020-12, compared whole.
+import dev.avinlang.json
+import dev.avinlang.json.{Json, JsonEncoder, JsonDecoder, JsonKey, JsonTag, JsonOmit, JsonOmitNone}
+import dev.avinlang.json.{JsonWriter, JsonReader, JsonError, JsonSchema, SchemaDefs, SchemaType, SchemaField}
+import dev.avinlang.json.{SchemaDef, SchemaVariant}
+import tests.other
+
+data Profile(
+    @JsonKey("user_name") name: string,
+    age: int,
+    score: long,
+    ratio: real,
+    active: bool,
+    nickname: Option[string],
+    @JsonOmitNone email: Option[string],
+    retries: int = 3,
+    @JsonOmit cache: string = "",
+    extra: Json
+) derives JsonEncoder, JsonDecoder
+
+@JsonTag("kind")
+data Glyph derives JsonEncoder, JsonDecoder
+  @JsonKey("circle") Circle(radius: real)
+  Empty
+  Rect(width: real, height: real)
+  @JsonKey("none") Blank
+
+data Hue derives JsonEncoder, JsonDecoder
+  Crimson
+  Lime
+  Navy
+
+data Crate[A](inner: A) derives JsonEncoder, JsonDecoder
+
+data Holder(
+    a: Crate[int],
+    b: Crate[string],
+    c: Crate[Option[int]],
+    d: other.Crate[int],
+    e: other.Item,
+    f: Item,
+    g: Crate[int]
+) derives JsonEncoder, JsonDecoder
+
+data Item(id: long) derives JsonEncoder, JsonDecoder
+
+data Bough derives JsonEncoder, JsonDecoder
+  Twig(value: int)
+  Fork(left: Bough, right: Bough)
+
+data Folder(name: string, children: Vector[Folder], parent: Option[Folder]) derives JsonEncoder, JsonDecoder
+
+data Team(name: string, members: Vector[Player]) derives JsonEncoder, JsonDecoder
+
+data Player(name: string, team: Option[Team]) derives JsonEncoder, JsonDecoder
+
+data Nested(
+    grid: Vector[Vector[int]],
+    index: Map[string, List[Option[long]]],
+    counts: HashMap[int, int],
+    sorted: TreeMap[long, Vector[string]],
+    deep: Option[Option[int]]
+) derives JsonEncoder, JsonDecoder
+
+data Beacon() derives JsonEncoder, JsonDecoder
+
+class Ledger(val id: long, owner: string) derives JsonEncoder, JsonDecoder
+
+// Hand-written, saying nothing of its schema: any value.
+class Celsius(val degrees: real)
+
+impl JsonEncoder for Celsius
+  encode(out: JsonWriter) = out.real(degrees)
+
+impl JsonDecoder for Celsius
+  static decode(r: JsonReader) -> Result[Celsius, JsonError] = r.readReal().map(d -> Celsius(d))
+
+impl Missable for Celsius
+
+// Hand-written, giving its own schema to the encoder and none to the decoder.
+class Stamp(val seconds: long)
+
+impl JsonEncoder for Stamp
+  encode(out: JsonWriter) = out.string(s"$seconds")
+  static jsonEncoderSchema(defs: SchemaDefs) -> SchemaType = SchemaType.StringType
+
+impl JsonDecoder for Stamp
+  static decode(r: JsonReader) -> Result[Stamp, JsonError] = r.readString().map(
+    t -> Stamp(t.toLongOption().getOrElse(0))
+  )
+
+impl Missable for Stamp
+
+data Weather(temp: Celsius, at: Stamp, low: Option[Celsius]) derives JsonEncoder, JsonDecoder
+
+// Hand-written, giving its encoder's schema as a named definition of its own.
+class Money(val cents: long)
+
+private val MoneyType: FieldType = FieldType("Money", "tests", Vector(), false)
+
+impl JsonEncoder for Money
+  encode(out: JsonWriter)
+    out.beginObject()
+    out.key("cents")
+    out.long(cents)
+    out.endObject()
+  static jsonEncoderSchema(defs: SchemaDefs) -> SchemaType
+    if defs.enter(MoneyType)
+      defs.define(
+        SchemaDef(
+          "tests.Money",
+          MoneyType,
+          None,
+          [SchemaVariant("Money", [SchemaField("cents", SchemaType.LongType, true)])]
+        )
+      )
+    defs.ref(MoneyType)
+
+data Wallet(cash: Money, savings: Vector[Money]) derives JsonEncoder
+
+// A field of this type absent from the input is port 80.
+data Port(n: int) derives JsonEncoder, JsonDecoder
+
+impl Missable for Port
+  static whenMissing() -> Option[Port] = Some(Port(80))
+
+data Server(host: string, port: Port) derives JsonEncoder, JsonDecoder
+
+// `schema` rendered is `expected`'s JSON, member for member in order.
+private same(schema: JsonSchema, expected: string) = assertEq(
+  schema.toJson().render,
+  json.parse(expected).ok.get.render
+)
+
+private fields(schema: JsonSchema, name: string) -> Vector[(string, bool)] =
+  schema.definition(name).get.variants(0).fields.map(f -> (f.key, f.required))
+
+private val Dialect: string = "\"$schema\":\"https://json-schema.org/draft/2020-12/schema\""
+
+@test("each built-in type's schema, the same to write and to read")
+builtInSchemas()
+  same(json.encoderSchema[bool](), s"{$Dialect,\"type\":\"boolean\"}")
+  same(json.encoderSchema[int](), s"{$Dialect,\"type\":\"integer\",\"minimum\":-2147483648,\"maximum\":2147483647}")
+  same(
+    json.encoderSchema[long](),
+    s"{$Dialect,\"type\":\"integer\",\"minimum\":-9223372036854775808,\"maximum\":9223372036854775807}"
+  )
+  same(json.encoderSchema[real](), s"{$Dialect,\"type\":\"number\"}")
+  same(json.encoderSchema[string](), s"{$Dialect,\"type\":\"string\"}")
+  same(json.encoderSchema[Json](), s"{$Dialect}")
+  same(json.decoderSchema[bool](), s"{$Dialect,\"type\":\"boolean\"}")
+  same(json.decoderSchema[int](), s"{$Dialect,\"type\":\"integer\",\"minimum\":-2147483648,\"maximum\":2147483647}")
+  same(json.decoderSchema[string](), s"{$Dialect,\"type\":\"string\"}")
+  same(json.decoderSchema[Json](), s"{$Dialect}")
+  assertEq(json.encoderSchema[int]().root, SchemaType.IntType)
+  assertEq(json.encoderSchema[long]().root, SchemaType.LongType)
+  assertEq(json.decoderSchema[real]().root, SchemaType.RealType)
+  assertEq(json.decoderSchema[long]().defs.length, 0)
+
+@test("an Option is nullable, and an Option of an Option no more than nullable")
+optionSchemas()
+  same(
+    json.encoderSchema[Option[int]](),
+    s"{$Dialect,\"anyOf\":[{\"type\":\"integer\",\"minimum\":-2147483648,\"maximum\":2147483647},{\"type\":\"null\"}]}"
+  )
+  assertEq(json.encoderSchema[Option[Option[string]]]().root, SchemaType.NullableType(SchemaType.StringType))
+  assertEq(json.decoderSchema[Option[Option[string]]]().root, SchemaType.NullableType(SchemaType.StringType))
+  assertEq(
+    json.encoderSchema[Vector[Option[bool]]]().root,
+    SchemaType.ArrayType(SchemaType.NullableType(SchemaType.BoolType))
+  )
+
+@test("arrays and maps, nested")
+collectionSchemas()
+  same(json.encoderSchema[Vector[string]](), s"{$Dialect,\"type\":\"array\",\"items\":{\"type\":\"string\"}}")
+  same(json.decoderSchema[List[real]](), s"{$Dialect,\"type\":\"array\",\"items\":{\"type\":\"number\"}}")
+  same(
+    json.encoderSchema[Map[string, bool]](),
+    s"{$Dialect,\"type\":\"object\",\"additionalProperties\":{\"type\":\"boolean\"}}"
+  )
+  same(json.decoderSchema[HashMap[int, Json]](), s"{$Dialect,\"type\":\"object\",\"additionalProperties\":{}}")
+  same(
+    json.encoderSchema[TreeMap[long, Vector[Vector[string]]]](),
+    s"{$Dialect,\"type\":\"object\",\"additionalProperties\":{\"type\":\"array\",\"items\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}}}}"
+  )
+  val expected = """
+    {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$ref": "#/$defs/tests.Nested",
+      "$defs": {
+        "tests.Nested": {
+          "type": "object",
+          "properties": {
+            "grid": {"type": "array", "items": {"type": "array", "items": {"type": "integer", "minimum": -2147483648, "maximum": 2147483647}}},
+            "index": {"type": "object", "additionalProperties": {"type": "array", "items": {"anyOf": [{"type": "integer", "minimum": -9223372036854775808, "maximum": 9223372036854775807}, {"type": "null"}]}}},
+            "counts": {"type": "object", "additionalProperties": {"type": "integer", "minimum": -2147483648, "maximum": 2147483647}},
+            "sorted": {"type": "object", "additionalProperties": {"type": "array", "items": {"type": "string"}}},
+            "deep": {"anyOf": [{"type": "integer", "minimum": -2147483648, "maximum": 2147483647}, {"type": "null"}]}
+          },
+          "required": ["grid", "index", "counts", "sorted", "deep"],
+          "additionalProperties": false
+        }
+      }
+    }
+    """
+  same(json.encoderSchema[Nested](), expected)
+  assertEq(
+    fields(json.decoderSchema[Nested](), "tests.Nested"),
+    [("grid", true), ("index", true), ("counts", true), ("sorted", true), ("deep", false)]
+  )
+
+@test("a derived type's fields: keys renamed, required and nullable, written and read apart")
+fieldSchemas()
+  val written = """
+    {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$ref": "#/$defs/tests.Profile",
+      "$defs": {
+        "tests.Profile": {
+          "type": "object",
+          "properties": {
+            "user_name": {"type": "string"},
+            "age": {"type": "integer", "minimum": -2147483648, "maximum": 2147483647},
+            "score": {"type": "integer", "minimum": -9223372036854775808, "maximum": 9223372036854775807},
+            "ratio": {"type": "number"},
+            "active": {"type": "boolean"},
+            "nickname": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+            "email": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+            "retries": {"type": "integer", "minimum": -2147483648, "maximum": 2147483647},
+            "extra": {}
+          },
+          "required": ["user_name", "age", "score", "ratio", "active", "nickname", "retries", "extra"],
+          "additionalProperties": false
+        }
+      }
+    }
+    """
+  same(json.encoderSchema[Profile](), written)
+  val read = """
+    {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$ref": "#/$defs/tests.Profile",
+      "$defs": {
+        "tests.Profile": {
+          "type": "object",
+          "properties": {
+            "user_name": {"type": "string"},
+            "age": {"type": "integer", "minimum": -2147483648, "maximum": 2147483647},
+            "score": {"type": "integer", "minimum": -9223372036854775808, "maximum": 9223372036854775807},
+            "ratio": {"type": "number"},
+            "active": {"type": "boolean"},
+            "nickname": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+            "email": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+            "retries": {"type": "integer", "minimum": -2147483648, "maximum": 2147483647},
+            "extra": {}
+          },
+          "required": ["user_name", "age", "score", "ratio", "active", "extra"]
+        }
+      }
+    }
+    """
+  same(json.decoderSchema[Profile](), read)
+
+@test("a writer omitting None leaves every field that may be None unrequired")
+omitNoneSchema()
+  assertEq(
+    fields(json.encoderSchema[Profile](omitNone = true), "tests.Profile"),
+    [
+      ("user_name", true),
+      ("age", true),
+      ("score", true),
+      ("ratio", true),
+      ("active", true),
+      ("nickname", false),
+      ("email", false),
+      ("retries", true),
+      ("extra", false)
+    ]
+  )
+  assertEq(json.encoderSchema[Profile](omitNone = true).closed, true)
+  assertEq(json.decoderSchema[Profile]().closed, false)
+
+@test("a type of several variants: its tag, renamed variants, and the ones without fields as one enumeration")
+variantSchemas()
+  val expected = """
+    {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$ref": "#/$defs/tests.Glyph",
+      "$defs": {
+        "tests.Glyph": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {"kind": {"const": "circle"}, "radius": {"type": "number"}},
+              "required": ["kind", "radius"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {"kind": {"enum": ["Empty", "none"]}},
+              "required": ["kind"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {"kind": {"const": "Rect"}, "width": {"type": "number"}, "height": {"type": "number"}},
+              "required": ["kind", "width", "height"],
+              "additionalProperties": false
+            }
+          ]
+        }
+      }
+    }
+    """
+  same(json.encoderSchema[Glyph](), expected)
+  val d = json.decoderSchema[Glyph]().definition("tests.Glyph").get
+  assertEq(d.tag, Some("kind"))
+  assertEq(d.variants.map(v -> v.name), ["circle", "Empty", "Rect", "none"])
+  assertEq(d.variants.map(v -> v.fields.length), [1, 0, 2, 0])
+
+@test("a type whose variants all lack fields is one enumeration, under the default tag")
+enumerationSchema()
+  val expected = """
+    {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$ref": "#/$defs/tests.Hue",
+      "$defs": {
+        "tests.Hue": {
+          "type": "object",
+          "properties": {"type": {"enum": ["Crimson", "Lime", "Navy"]}},
+          "required": ["type"]
+        }
+      }
+    }
+    """
+  same(json.decoderSchema[Hue](), expected)
+
+@test("a type of one variant has no tag; one without fields is an empty object")
+singleVariantSchemas()
+  same(
+    json.encoderSchema[Beacon](),
+    "{" + Dialect
+      + ",\"$ref\":\"#/$defs/tests.Beacon\",\"$defs\":{\"tests.Beacon\":{\"type\":\"object\",\"additionalProperties\":false}}}"
+  )
+  same(
+    json.decoderSchema[Beacon](),
+    "{" + Dialect + ",\"$ref\":\"#/$defs/tests.Beacon\",\"$defs\":{\"tests.Beacon\":{\"type\":\"object\"}}}"
+  )
+  assertEq(json.decoderSchema[Beacon]().definition("tests.Beacon").get.tag, None)
+  assertEq(fields(json.encoderSchema[Ledger](), "tests.Ledger"), [("id", true), ("owner", true)])
+  assertEq(json.encoderSchema[Ledger]().definition("tests.Ledger").get.variants.map(v -> v.name), ["Ledger"])
+
+@test("each instance of a generic type, and each type of one name in two modules, is its own definition")
+instanceSchemas()
+  val expected = """
+    {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$ref": "#/$defs/tests.Holder",
+      "$defs": {
+        "tests.Holder": {
+          "type": "object",
+          "properties": {
+            "a": {"$ref": "#/$defs/tests.Crate%5Bint%5D"},
+            "b": {"$ref": "#/$defs/tests.Crate%5Bstring%5D"},
+            "c": {"$ref": "#/$defs/tests.Crate%5Bavin.Option%5Bint%5D%5D"},
+            "d": {"$ref": "#/$defs/tests.other.Crate%5Bint%5D"},
+            "e": {"$ref": "#/$defs/tests.other.Item"},
+            "f": {"$ref": "#/$defs/tests.Item"},
+            "g": {"$ref": "#/$defs/tests.Crate%5Bint%5D"}
+          },
+          "required": ["a", "b", "c", "d", "e", "f", "g"]
+        },
+        "tests.Crate[int]": {
+          "type": "object",
+          "properties": {"inner": {"type": "integer", "minimum": -2147483648, "maximum": 2147483647}},
+          "required": ["inner"]
+        },
+        "tests.Crate[string]": {"type": "object", "properties": {"inner": {"type": "string"}}, "required": ["inner"]},
+        "tests.Crate[avin.Option[int]]": {
+          "type": "object",
+          "properties": {"inner": {"anyOf": [{"type": "integer", "minimum": -2147483648, "maximum": 2147483647}, {"type": "null"}]}}
+        },
+        "tests.other.Crate[int]": {
+          "type": "object",
+          "properties": {"inner": {"type": "integer", "minimum": -2147483648, "maximum": 2147483647}},
+          "required": ["inner"]
+        },
+        "tests.other.Item": {"type": "object", "properties": {"label": {"type": "string"}}, "required": ["label"]},
+        "tests.Item": {
+          "type": "object",
+          "properties": {"id": {"type": "integer", "minimum": -9223372036854775808, "maximum": 9223372036854775807}},
+          "required": ["id"]
+        }
+      }
+    }
+    """
+  val schema = json.decoderSchema[Holder]()
+  same(schema, expected)
+  assertEq(schema.defs.length, 7)
+  assertEq(schema.definition("tests.Crate[int]").get.id.text(), "Crate[int]")
+  assert(schema.definition("tests.Crate[int]").get.id != schema.definition("tests.other.Crate[int]").get.id)
+  assert(schema.definition("tests.Item").get.id != schema.definition("tests.other.Item").get.id)
+  assertEq(
+    json.encoderSchema[Crate[Crate[string]]]().defs.map(d -> d.name),
+    ["tests.Crate[tests.Crate[string]]", "tests.Crate[string]"]
+  )
+
+@test("a recursive type refers to its own definition, directly and through a collection or an Option")
+recursiveSchemas()
+  val tree = """
+    {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$ref": "#/$defs/tests.Bough",
+      "$defs": {
+        "tests.Bough": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {"type": {"const": "Twig"}, "value": {"type": "integer", "minimum": -2147483648, "maximum": 2147483647}},
+              "required": ["type", "value"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {"type": {"const": "Fork"}, "left": {"$ref": "#/$defs/tests.Bough"}, "right": {"$ref": "#/$defs/tests.Bough"}},
+              "required": ["type", "left", "right"],
+              "additionalProperties": false
+            }
+          ]
+        }
+      }
+    }
+    """
+  same(json.encoderSchema[Bough](), tree)
+  val folder = """
+    {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$ref": "#/$defs/tests.Folder",
+      "$defs": {
+        "tests.Folder": {
+          "type": "object",
+          "properties": {
+            "name": {"type": "string"},
+            "children": {"type": "array", "items": {"$ref": "#/$defs/tests.Folder"}},
+            "parent": {"anyOf": [{"$ref": "#/$defs/tests.Folder"}, {"type": "null"}]}
+          },
+          "required": ["name", "children"]
+        }
+      }
+    }
+    """
+  same(json.decoderSchema[Folder](), folder)
+
+@test("mutually recursive types are each one definition, in the order first met")
+mutualSchemas()
+  val expected = """
+    {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "array",
+      "items": {"$ref": "#/$defs/tests.Team"},
+      "$defs": {
+        "tests.Team": {
+          "type": "object",
+          "properties": {"name": {"type": "string"}, "members": {"type": "array", "items": {"$ref": "#/$defs/tests.Player"}}},
+          "required": ["name", "members"],
+          "additionalProperties": false
+        },
+        "tests.Player": {
+          "type": "object",
+          "properties": {"name": {"type": "string"}, "team": {"anyOf": [{"$ref": "#/$defs/tests.Team"}, {"type": "null"}]}},
+          "required": ["name", "team"],
+          "additionalProperties": false
+        }
+      }
+    }
+    """
+  same(json.encoderSchema[Vector[Team]](), expected)
+  assertEq(json.decoderSchema[Player]().defs.map(d -> d.name), ["tests.Player", "tests.Team"])
+
+@test("a hand-written impl is any value unless it gives its schema")
+handWrittenSchemas()
+  same(json.encoderSchema[Celsius](), s"{$Dialect}")
+  same(json.encoderSchema[Stamp](), s"{$Dialect,\"type\":\"string\"}")
+  same(json.decoderSchema[Stamp](), s"{$Dialect}")
+  val written = """
+    {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$ref": "#/$defs/tests.Weather",
+      "$defs": {
+        "tests.Weather": {
+          "type": "object",
+          "properties": {"temp": {}, "at": {"type": "string"}, "low": {"anyOf": [{}, {"type": "null"}]}},
+          "required": ["temp", "at", "low"],
+          "additionalProperties": false
+        }
+      }
+    }
+    """
+  same(json.encoderSchema[Weather](), written)
+  assertEq(
+    fields(json.encoderSchema[Weather](omitNone = true), "tests.Weather"),
+    [("temp", false), ("at", true), ("low", false)]
+  )
+  assertEq(fields(json.decoderSchema[Weather](), "tests.Weather"), [("temp", true), ("at", true), ("low", false)])
+  assertEq(
+    json.decoderSchema[Weather]().definition("tests.Weather").get.variants(0).fields,
+    [
+      SchemaField("temp", SchemaType.Anything, true),
+      SchemaField("at", SchemaType.Anything, true),
+      SchemaField("low", SchemaType.NullableType(SchemaType.Anything), false)
+    ]
+  )
+
+@test("a hand-written impl may give a named definition, entered once however often it is met")
+handWrittenDefinition()
+  val expected = """
+    {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$ref": "#/$defs/tests.Wallet",
+      "$defs": {
+        "tests.Wallet": {
+          "type": "object",
+          "properties": {"cash": {"$ref": "#/$defs/tests.Money"}, "savings": {"type": "array", "items": {"$ref": "#/$defs/tests.Money"}}},
+          "required": ["cash", "savings"],
+          "additionalProperties": false
+        },
+        "tests.Money": {
+          "type": "object",
+          "properties": {"cents": {"type": "integer", "minimum": -9223372036854775808, "maximum": 9223372036854775807}},
+          "required": ["cents"],
+          "additionalProperties": false
+        }
+      }
+    }
+    """
+  same(json.encoderSchema[Wallet](), expected)
+  assertEq(json.encoderSchema[Money]().root, SchemaType.RefType("tests.Money"))
+
+@test("a field whose type answers whenMissing is optional to read and still written")
+whenMissingSchema()
+  assertEq(fields(json.decoderSchema[Server](), "tests.Server"), [("host", true), ("port", false)])
+  assertEq(fields(json.encoderSchema[Server](), "tests.Server"), [("host", true), ("port", true)])
+  assertEq(json.decoderSchema[Server]().defs.map(d -> d.name), ["tests.Server", "tests.Port"])
+
+@test("a schema type alone renders as a subschema")
+subschemaRendering()
+  assertEq(SchemaType.RefType("a b/c~d").toJson().render, "{\"$ref\":\"#/$defs/a%20b~1c~0d\"}")
+  assertEq(SchemaType.RefType("é[1, 2]%").toJson().render, "{\"$ref\":\"#/$defs/%C3%A9%5B1,%202%5D%25\"}")
+  assertEq(SchemaType.RefType("a-z._!$&'()*+,;=:@").toJson().render, "{\"$ref\":\"#/$defs/a-z._!$&'()*+,;=:@\"}")
+  assertEq(SchemaType.Anything.toJson().render, "{}")
+  assertEq(json.encoderSchema[int]().definition("int"), None)
+  assertEq(
+    SchemaType.MapType(SchemaType.RealType).toJson().render,
+    "{\"type\":\"object\",\"additionalProperties\":{\"type\":\"number\"}}"
+  )
