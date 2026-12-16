@@ -1,0 +1,163 @@
+// Decoding speed: a program's own types decoded from text, against the same text parsed to a `Json`
+// tree. Three documents: 10,000 records of a type of twelve fields (strings, numbers, an optional, a
+// nested type, a vector), and 2,000 records of a type of forty fields, written in order and again
+// with each record's keys reversed; the first is also parsed with no type, and decoded from that
+// tree. Each is decoded `rounds` times (the first argument, 15 by default) and the fastest and the
+// median round are printed in milliseconds. Run it built with `-O2`: `avin run bench/decode -O2`.
+import dev.avinlang.json
+import dev.avinlang.json.Json
+import dev.avinlang.json.JsonDecoder
+import dev.avinlang.json.JsonEncoder
+import dev.avinlang.json.JsonError
+import avin.time
+
+data Address(street: string, city: string, zip: int) derives JsonEncoder, JsonDecoder
+
+data Customer(
+    id: long,
+    name: string,
+    email: string,
+    age: int,
+    active: bool,
+    score: real,
+    nickname: Option[string],
+    address: Address,
+    tags: Vector[string],
+    orders: Vector[int],
+    createdAt: string,
+    balance: long
+) derives JsonEncoder, JsonDecoder
+
+data Wide(
+    f00: int,
+    f01: string,
+    f02: int,
+    f03: string,
+    f04: int,
+    f05: string,
+    f06: int,
+    f07: string,
+    f08: int,
+    f09: string,
+    f10: int,
+    f11: string,
+    f12: int,
+    f13: string,
+    f14: int,
+    f15: string,
+    f16: int,
+    f17: string,
+    f18: int,
+    f19: string,
+    f20: int,
+    f21: string,
+    f22: int,
+    f23: string,
+    f24: int,
+    f25: string,
+    f26: int,
+    f27: string,
+    f28: int,
+    f29: string,
+    f30: int,
+    f31: string,
+    f32: int,
+    f33: string,
+    f34: int,
+    f35: string,
+    f36: int,
+    f37: string,
+    f38: int,
+    field39: bool
+) derives JsonEncoder, JsonDecoder
+
+customer(i: int) -> Customer = Customer(
+  long(i) * 7919,
+  s"Customer number $i",
+  s"customer$i@example.com",
+  18 + i % 60,
+  i % 3 != 0,
+  real(i) * 0.25,
+  if i % 2 == 0 then Some(s"nick$i") else None,
+  Address(s"${i % 900} Main Street", if i % 2 == 0 then "Springfield" else "Shelbyville", 10000 + i % 90000),
+  ["alpha", "beta", s"tag${i % 17}"],
+  [i, i + 1, i + 2, i + 3],
+  "2026-12-16T05:13:00Z",
+  long(i) * 1000003
+)
+
+wide(i: int) -> Wide = Wide(
+  i,
+  s"v$i",
+  i + 1,
+  "x",
+  i + 2,
+  "y",
+  i + 3,
+  "z",
+  i + 4,
+  "w",
+  i + 5,
+  "a",
+  i + 6,
+  "b",
+  i + 7,
+  "c",
+  i + 8,
+  "d",
+  i + 9,
+  "e",
+  i + 10,
+  "f",
+  i + 11,
+  "g",
+  i + 12,
+  "h",
+  i + 13,
+  "j",
+  i + 14,
+  "k",
+  i + 15,
+  "l",
+  i + 16,
+  "m",
+  i + 17,
+  "n",
+  i + 18,
+  "o",
+  i + 19,
+  i % 2 == 0
+)
+
+// The fastest and the median of `rounds` runs of `body`, in milliseconds.
+timed(label: string, rounds: int, body: () -> int)
+  val times = Buffer[real]()
+  var check = 0
+  for _ in 0 ..< rounds
+    val start = time.monotonic()
+    check = body()
+    val took = time.monotonic() - start
+    times.addOne(real(took.micros) / 1000.0)
+  val sorted = times.toVector.sorted
+  println(s"$label: best ${sorted(0)} ms, median ${sorted(rounds / 2)} ms (check $check)")
+
+main(args: Vector[string])
+  val rounds = if args.isEmpty then 15 else args(0).toInt()
+  val customers = json.encode(Vector.tabulate(10000, customer))
+  val wides = json.encode(Vector.tabulate(2000, wide))
+  println(s"customers: ${customers.byteLength} bytes, wide: ${wides.byteLength} bytes")
+  timed("typed 12 fields x 10000", rounds, () -> json.decode[Vector[Customer]](customers).ok.get.length)
+  timed("typed 40 fields x 2000", rounds, () -> json.decode[Vector[Wide]](wides).ok.get.length)
+  val reversed = json.parse(wides).ok.get match
+    Json.Arr(items) -> Json.Arr(items.map(item -> item match
+      Json.Obj(members) -> Json.Obj(members.reverse)
+      other -> other)).render
+    other -> other.render
+  timed(
+    "typed 40 fields x 2000, keys in reverse order",
+    rounds,
+    () -> json.decode[Vector[Wide]](reversed).ok.get.length
+  )
+  timed("untyped parse of the 12-field text", rounds, () -> if json.parse(customers).isOk then 1 else 0)
+  val tree = json.parse(customers).ok.get
+  timed("Json tree to 12-field records", rounds, () -> json.decode[Vector[Customer]](tree).ok.get.length)

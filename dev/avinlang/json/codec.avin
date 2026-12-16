@@ -78,7 +78,37 @@ private decodeAll[A: JsonDecoder](r: JsonReader) -> Result[A, JsonError]
   r.finish()?
   Ok(value)
 
-private keyOf(f: FieldShape) -> string = f.annotation[JsonKey]().map(k -> k.name).getOrElse(f.name)
+// A field's name in JSON. Read for every key a decoder meets, so it looks through the annotations
+// itself, making nothing.
+private keyOf(f: FieldShape) -> string
+  val annotations = f.annotations
+  var i = 0
+  while i < annotations.length
+    if annotations(i) is k: JsonKey then return k.name
+    i += 1
+  f.name
+
+// Whether a field is marked `@JsonOmit`.
+private omitted(f: FieldShape) -> bool
+  val annotations = f.annotations
+  var i = 0
+  while i < annotations.length
+    if annotations(i) == JsonOmit then return true
+    i += 1
+  false
+
+// Whether some field of `v` is named in JSON by a `@JsonKey`, so two of its fields may share a key.
+private renames(v: VariantShape) -> bool
+  val fields = v.fields
+  var i = 0
+  while i < fields.length
+    val annotations = fields(i).annotations
+    var k = 0
+    while k < annotations.length
+      if annotations(k) is _: JsonKey then return true
+      k += 1
+    i += 1
+  false
 
 private nameOf(v: VariantShape) -> string = v.annotation[JsonKey]().map(k -> k.name).getOrElse(v.name)
 
@@ -263,29 +293,57 @@ impl FieldWriter
 derive JsonDecoder for T
   static decode(r: JsonReader) -> Result[T, JsonError] = T.build(FieldReader(r))
 
-private data FieldReader(r: JsonReader)
+//
+// Each key is compared with the fields' names straight from the text, making no string of it. A key is
+// the first field not marked `@JsonOmit` whose name it is. Since a writer most often keeps a type's
+// fields in order, the field after the one the last key named is tried first; it is taken at once
+// where no field is renamed by a `@JsonKey`, as no two fields then share a name, and otherwise the
+// fields are tried in order, as they are for a key out of order.
+private class FieldReader(private val r: JsonReader)
+  // The field the next key most likely names, and whether the variant renames a field: 0 for no, 1
+  // for yes, -1 before it is looked at.
+  private var expected = 0
+  private var renamed = -1
 
 impl ShapeBuilder[JsonError] for FieldReader
   variant(t: TypeShape) -> Result[int, JsonError]
     r.beginObject()?
     if t.variantCount == 1 then return Ok(0)
     val tag = tagOf(t)
-    if r.nextKey()? != Some(tag) then return Err(r.error(s"expected \"$tag\" first, naming the variant"))
+    if !r.nextName()? || !r.nameIs(tag) then return Err(r.error(s"expected \"$tag\" first, naming the variant"))
     val name = r.readString().mapErr(e -> e.inField(tag))?
     t.variants.find(v -> nameOf(v) == name) match
       Some(v) -> Ok(v.index)
       None -> Err(r.error(s"unknown variant \"$name\"").inField(tag))
 
   next(v: VariantShape) -> Result[Option[int], JsonError]
-    while r.nextKey()? is Some(key)
-      if v.fields.find(f -> !f.has(JsonOmit) && keyOf(f) == key) is Some(f) then return Ok(Some(f.index))
+    val fields = v.fields
+    val n = fields.length
+    while r.nextName()?
+      if expected < n
+        val f = fields(expected)
+        if r.nameIs(keyOf(f)) && !omitted(f)
+          if renamed < 0 then renamed = if renames(v) then 1 else 0
+          if renamed == 0
+            expected += 1
+            return Ok(Some(f.index))
+      var i = 0
+      while i < n
+        val f = fields(i)
+        if r.nameIs(keyOf(f)) && !omitted(f)
+          expected = i + 1
+          return Ok(Some(f.index))
+        i += 1
       r.skipValue()?
     Ok(None)
 
   duplicate(f: FieldShape) -> JsonError = r.error(s"duplicate field \"${keyOf(f)}\"")
 
 impl FieldReader
-  field[F: JsonDecoder](f: FieldShape) -> Result[F, JsonError] = F.decode(r).mapErr(e -> e.inField(keyOf(f)))
+  field[F: JsonDecoder](f: FieldShape) -> Result[F, JsonError]
+    val value = F.decode(r)
+    if value is Err(e) then return Err(e.inField(keyOf(f)))
+    value
 
   missing[F: JsonDecoder](f: FieldShape) -> Result[F, JsonError] = F.whenMissing() match
     Some(value) -> Ok(value)

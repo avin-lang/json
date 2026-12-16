@@ -50,6 +50,10 @@ private val ObjectFirst = 5
 private val ObjectNext = 6
 private val MemberValue = 7
 
+// Where the name `nextName` moved past is kept.
+private val NameInPlace = 0
+private val NameAsText = 1
+
 // A source with nothing in it, behind a reader of text already in hand.
 private object NoInput: Reader
   override read(max: int) -> Result[Array[byte], IoError] = Ok(Array.empty[byte]())
@@ -102,6 +106,18 @@ class JsonReader(
   private var readFailure: Option[JsonError] = None
   // The bytes of a token that runs past the end of `chunk`, or holds an escape.
   private val scratch = Buffer[byte]()
+  // The string `scanText` read last: bytes `textStart` to `textEnd` of `textChunk` where `textWhole`,
+  // and otherwise the bytes in `scratch`.
+  private var textChunk: Array[byte] = Array.empty[byte]()
+  private var textWhole = true
+  private var textStart = 0
+  private var textEnd = 0
+  // Whether `member` leaves the name it reads in place for `nameIs` rather than making a string of
+  // it, and where the name `nextName` moved past is: in place, `NameInPlace`, or `nameText`.
+  private var nameInPlace = false
+  private var nameKind = NameAsText
+  private var nameText = ""
+  private val placedName = MemberName("")
 
   // The next event, moving past it.
   next() -> Result[JsonEvent, JsonError]
@@ -148,6 +164,40 @@ class JsonReader(
     EndObject -> Ok(None)
     e -> Err(expected("a member's name or the end of an object", e))
 
+  // As `nextKey`, true at a member's name and false at the object's end, but the name is kept for
+  // `nameIs` to compare, with no string made of it where it is read from text: what a derived decoder
+  // reads each key with.
+  private nextName() -> Result[bool, JsonError]
+    nameKind = NameAsText
+    nameInPlace = true
+    val r = next()
+    nameInPlace = false
+    r? match
+      MemberName(k) ->
+        if nameKind == NameAsText then nameText = k
+        Ok(true)
+      EndObject -> Ok(false)
+      e -> Err(expected("a member's name or the end of an object", e))
+
+  // Whether the name `nextName` moved past is `name`, compared as the UTF-8 bytes of the name with
+  // its escapes read, as `==` compares the string `nextKey` gives.
+  private nameIs(name: string) -> bool
+    if nameKind == NameAsText then return nameText == name
+    val n = name.byteLength
+    if textWhole
+      if textEnd - textStart != n then return false
+      var i = 0
+      while i < n
+        if textChunk(textStart + i) != name.byteAt(i) then return false
+        i += 1
+      return true
+    if scratch.length != n then return false
+    var i = 0
+    while i < n
+      if scratch(i) != name.byteAt(i) then return false
+      i += 1
+    true
+
   // The next value, which must be a string.
   readString() -> Result[string, JsonError] = next()? match
     StringValue(s) -> Ok(s)
@@ -170,7 +220,9 @@ class JsonReader(
   // The next value as an `int`, a whole number that fits one.
   readInt() -> Result[int, JsonError]
     val number = next()? match
-      LongValue(n) -> Long(n)
+      LongValue(n) ->
+        if long(-2147483647) - 1 <= n <= 2147483647 then return Ok(int(n))
+        Long(n)
       RealValue(x) -> Real(x)
       e -> return Err(expected("a number", e))
     number.asInt match
@@ -338,12 +390,17 @@ class JsonReader(
     if b != int('"')
       if afterComma && b == int('}') then return Err(fault("unexpected '}' after ',' in an object"))
       return Err(unexpectedFault("where an object's key was expected"))
-    val name = readText()?
+    val event = if nameInPlace
+      scanText()?
+      nameKind = NameInPlace
+      placedName
+    else
+      MemberName(readText()?)
     skipSpace()
     if peekByte() != int(':') then return Err(unexpectedFault("after an object's key, where ':' was expected"))
     take()
     state = MemberValue
-    Ok(MemberName(name))
+    Ok(event)
 
   // A value, or the start of one, at `pos`.
   private value() -> Result[JsonEvent, JsonError]
@@ -463,6 +520,14 @@ class JsonReader(
   // A string from its opening quote at `pos` to its closing one, its UTF-8 checked as it goes. A
   // string within one piece of the text, with no escape, is one slice of it.
   private readText() -> Result[string, JsonError]
+    scanText()?
+    val bytes = if textWhole then textChunk.slice(textStart, textEnd) else scratch.toArray()
+    string.fromUtf8(bytes) match
+      Ok(s) -> Ok(s)
+      Err(_) -> Err(fault("bytes that are not UTF-8"))
+
+  // Moves past a string, as `readText` reads one, leaving its bytes where `textWhole` says.
+  private scanText() -> Result[unit, JsonError]
     take()
     scratch.clear()
     var whole = true
@@ -477,11 +542,12 @@ class JsonReader(
       val b = int(chunk(pos))
       if b == int('"')
         if !whole then keepRun(start)
-        val bytes = if whole then chunk.slice(start, pos) else scratch.toArray()
+        textWhole = whole
+        textChunk = chunk
+        textStart = start
+        textEnd = pos
         take()
-        return string.fromUtf8(bytes) match
-          Ok(s) -> Ok(s)
-          Err(_) -> Err(fault("bytes that are not UTF-8"))
+        return Ok(())
       if b == int('\\')
         keepRun(start)
         whole = false
@@ -704,7 +770,7 @@ object JsonReader
 
   // A reader of `text`.
   fromString(text: string, maxDepth: int = defaultMaxDepth) -> JsonReader =
-    JsonReader(NoInput, maxDepth, Array.tabulate(text.byteLength, i -> text.byteAt(i)))
+    JsonReader(NoInput, maxDepth, text.utf8)
 
   // A reader of the `Json` value `tree`, giving the events its text would. Arrays and objects may
   // nest `maxDepth` deep, as in `parse`.
