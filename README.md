@@ -9,12 +9,12 @@ depends on it in its `avin.hocon`:
 
 ```hocon
 dependencies {
-  json { git = "github.com/avin-lang/json", version = "0.0.5" }
+  json { git = "github.com/avin-lang/json", version = "0.0.6" }
 }
 ```
 
-or with `avin add github.com/avin-lang/json@0.0.1`. The package needs nothing beyond the standard
-library. json 0.0.5 needs avin 0.0.42 or later.
+or with `avin add github.com/avin-lang/json@0.0.6`. The package needs nothing beyond the standard
+library. json 0.0.6 needs avin 0.0.65 or later.
 
 ```avin
 import dev.avinlang.json
