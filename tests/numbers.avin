@@ -166,6 +166,29 @@ numbersRoundTrip()
     assertEq(back.render, v.render)
     assertEq(back, v)
 
+@test("reals at the edges of positional and exponent form render the same text and read back")
+realExponentForms()
+  val cases = [
+    (1e21, "1e+21"),
+    (1e300, "1e+300"),
+    (5e-324, "5e-324"),
+    (2.220446049250313e-16, "2.220446049250313e-16"),
+    (-6.02e23, "-6.02e+23"),
+    (1e16, "10000000000000000.0"),
+    (9999999999999998.0, "9999999999999998.0"),
+    (1e-5, "0.00001"),
+    (0.0001, "0.0001"),
+    (3.0, "3.0"),
+    (-1.5e-7, "-1.5e-7"),
+  ]
+  for (x, expected) in cases
+    assertEq(Json.Real(x).render, expected)
+    assertEq(json.parse(expected).ok.get, Json.Real(x))
+
+@test("a real written through the writer matches render, in exponent form too")
+realExponentWriter()
+  assertEq(Json.arr(Json.Real(1e21), Json.Real(2.5), Json.Real(-1e-9)).render, "[1e+21,2.5,-1e-9]")
+
 @test("asLong takes a Long, or a Real that is a whole number within a long; asInt narrows further")
 numberAccessors()
   assertEq(Json.Long(5).asLong, Some(long(5)))

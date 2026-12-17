@@ -106,13 +106,18 @@ private writeReal(out: Writer, x: real)
   if x != x || x - x != x - x then return out.write("null")
   val plain = x.toString()
   val negative = plain.startsWith("-")
-  val body = if negative then plain.slice(1, plain.byteLength) else plain
+  val signless = if negative then plain.slice(1, plain.byteLength) else plain
+  // `toString` writes either positional digits (`0.001`, `123.5`) or `d[.ddd]e[-]N`; an exponent
+  // part moves the point that many places.
+  val mark = signless.indexOf('e')
+  val body = if mark < 0 then signless else signless.slice(0, mark)
+  val shift = if mark < 0 then 0 else signless.slice(mark + 1, signless.byteLength).toIntOption().get
   // The digits without the point and the leading zeros, and where the point falls among them.
   val point = body.indexOf('.')
   val whole = if point < 0 then body else body.slice(0, point)
   val fraction = if point < 0 then "" else body.slice(point + 1, body.byteLength)
   var digits = whole + fraction
-  var exponent = whole.byteLength
+  var exponent = whole.byteLength + shift
   var lead = 0
   while lead < digits.byteLength - 1 && digits.charAt(lead) == '0'
     lead += 1
