@@ -54,7 +54,7 @@ impl BodyError
 isJsonType(contentType: string) -> bool
   val semicolon = contentType.indexOf(';')
   val mediaType = (if semicolon < 0 then contentType else contentType.slice(0, semicolon)).trim.toLower
-  mediaType == "application/json" || mediaType.startsWith("application/") && mediaType.endsWith("+json")
+  mediaType == "application/json" or mediaType.startsWith("application/") and mediaType.endsWith("+json")
 
 impl ServerRequest
   // The body decoded as an `A`, read as UTF-8 with arrays and objects nested at most `maxDepth` deep;
@@ -62,7 +62,7 @@ impl ServerRequest
   // body does not decode.
   decodeJson[A: JsonDecoder](maxDepth: int = defaultMaxDepth) -> Result[A, BodyError]
     val contentType = header("Content-Type")
-    if !contentType.exists(t -> isJsonType(t)) then return Err(UnsupportedType(contentType))
+    if not contentType.exists(t -> isJsonType(t)) then return Err(UnsupportedType(contentType))
     json.decode[A](body, maxDepth).mapErr(e -> Malformed(e))
 
   // The body decoded as an `A`, or the response a client is answered for a body that does not

@@ -15,7 +15,7 @@ private writeJson(out: Writer, value: Json, indent: int, depth: int, ascii: bool
       out.writeChar('[')
       var first = true
       for item in items
-        if !first then out.writeChar(',')
+        if not first then out.writeChar(',')
         first = false
         newLine(out, indent, depth + 1)
         writeJson(out, item, indent, depth + 1, ascii)
@@ -26,7 +26,7 @@ private writeJson(out: Writer, value: Json, indent: int, depth: int, ascii: bool
       out.writeChar('{')
       var first = true
       for (key, item) in members
-        if !first then out.writeChar(',')
+        if not first then out.writeChar(',')
         first = false
         newLine(out, indent, depth + 1)
         writeQuoted(out, key, ascii)
@@ -57,9 +57,9 @@ private writeQuoted(out: Writer, s: string, ascii: bool)
   var i = 0
   while i < n
     val b = int(s.byteAt(i))
-    if int(' ') <= b < 0x80 && b != int('"') && b != int('\\')
+    if int(' ') <= b < 0x80 and b != int('"') and b != int('\\')
       i += 1
-    else if b >= 0x80 && !ascii
+    else if b >= 0x80 and not ascii
       i += 1
     else
       if start < i then out.write(s.slice(start, i))
@@ -103,7 +103,7 @@ private writeEscape(out: Writer, code: int)
 // 1e21 is written out in full, and any other with an exponent. A NaN or an infinity, which JSON
 // cannot write, is written `null`.
 private writeReal(out: Writer, x: real)
-  if x != x || x - x != x - x then return out.write("null")
+  if x != x or x - x != x - x then return out.write("null")
   val plain = x.toString()
   val negative = plain.startsWith("-")
   val signless = if negative then plain.slice(1, plain.byteLength) else plain
@@ -119,12 +119,12 @@ private writeReal(out: Writer, x: real)
   var digits = whole + fraction
   var exponent = whole.byteLength + shift
   var lead = 0
-  while lead < digits.byteLength - 1 && digits.charAt(lead) == '0'
+  while lead < digits.byteLength - 1 and digits.charAt(lead) == '0'
     lead += 1
   digits = digits.slice(lead, digits.byteLength)
   exponent -= lead
   var end = digits.byteLength
-  while end > 1 && digits.charAt(end -1) == '0'
+  while end > 1 and digits.charAt(end -1) == '0'
     end -= 1
   digits = digits.slice(0, end)
   if negative then out.writeChar('-')

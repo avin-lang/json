@@ -161,6 +161,6 @@ impl Debug for Json
 
 // `x` as a `long` where it is a whole number inside a `long`'s range.
 private wholeLong(x: real) -> Option[long]
-  if !(-9223372036854775808.0 <= x < 9223372036854775808.0) then return None
+  if not (-9223372036854775808.0 <= x < 9223372036854775808.0) then return None
   val n = long(x)
   if real(n) == x then Some(n) else None

@@ -57,7 +57,7 @@ jsonLines()
   val log = dir + "/events.jsonl"
   for i in 0 ..< 5
     val event = Json.obj(
-      ("event", Json.str(if i % 2 == 0 then "started" else "finished")),
+      ("event", Json.str(if i rem 2 == 0 then "started" else "finished")),
       ("id", Json.num(i)),
       ("cmd", Json.str("say \"hi\"\n é"))
     )

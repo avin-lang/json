@@ -27,7 +27,7 @@ class Failing(private val bytes: Array[byte]): Reader
   private var given = false
 
   override read(max: int) -> Result[Array[byte], IoError]
-    if given || bytes.length == 0 then return Err(IoError(io.TimedOut))
+    if given or bytes.length == 0 then return Err(IoError(io.TimedOut))
     given = true
     Ok(bytes)
 
@@ -453,7 +453,7 @@ decoding()
   assertEq(r.nextKey(), Ok(Some("name")))
   assertEq(r.readString(), Ok("Ada"))
   assertEq(r.nextKey(), Ok(Some("age")))
-  assert(!r.takeNull())
+  assert(not r.takeNull())
   assertEq(r.readInt(), Ok(36))
   assertEq(r.nextKey(), Ok(Some("home")))
   assert(r.takeNull())

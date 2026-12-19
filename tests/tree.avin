@@ -418,7 +418,7 @@ readerCalls()
   val n = JsonReader.fromTree(tree("[null,1]"))
   n.beginArray().ok.get
   assert(n.takeNull())
-  assert(!n.takeNull())
+  assert(not n.takeNull())
   assertEq(n.readLong(), Ok(long(1)))
 
 @test("arrays and objects of a tree may nest maxDepth deep, as in text, and no deeper")
@@ -443,7 +443,7 @@ oneValue()
 large()
   val items = Vector.tabulate(
     5000,
-    i -> TrItem(i, s"item$i", Vector.tabulate(i % 4, k -> s"t$k"), TrPoint(real(i) / 4.0, real(-i)))
+    i -> TrItem(i, s"item$i", Vector.tabulate(i rem 4, k -> s"t$k"), TrPoint(real(i) / 4.0, real(-i)))
   )
   val text = json.encode(items)
   val built = json.toTree(items)

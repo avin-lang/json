@@ -112,7 +112,7 @@ class JsonWriter(out: Writer, val omitNone: bool = false, private val building: 
   // with a fraction or an exponent, and a NaN or an infinity as `null`.
   real(x: real)
     if building
-      put(if x != x || x - x != x - x then Null else Real(x))
+      put(if x != x or x - x != x - x then Null else Real(x))
       return
     before()
     writeReal(out, x)

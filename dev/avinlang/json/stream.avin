@@ -380,7 +380,7 @@ class JsonReader(
   private advance() -> Result[JsonEvent, JsonError]
     skipSpace()
     markToken()
-    if state == AtStart || state == MemberValue then return value()
+    if state == AtStart or state == MemberValue then return value()
     if state == Finished then return Ok(EndOfText)
     val b = peekByte()
     if state == AfterDocument
@@ -417,7 +417,7 @@ class JsonReader(
   private member(afterComma: bool) -> Result[JsonEvent, JsonError]
     val b = peekByte()
     if b != int('"')
-      if afterComma && b == int('}') then return Err(fault("unexpected '}' after ',' in an object"))
+      if afterComma and b == int('}') then return Err(fault("unexpected '}' after ',' in an object"))
       return Err(unexpectedFault("where an object's key was expected"))
     val event = if nameInPlace
       scanText()?
@@ -470,10 +470,10 @@ class JsonReader(
     ensure(n + 1)
     var same = available() >= n
     var k = 0
-    while same && k < n
+    while same and k < n
       if chunk(pos + k) != text.byteAt(k) then same = false
       k += 1
-    if same && (available() == n || !isWordByte(int(chunk(pos + n))))
+    if same and (available() == n or not isWordByte(int(chunk(pos + n))))
       var i = 0
       while i < n
         take()
@@ -483,7 +483,7 @@ class JsonReader(
     // The run of letters and digits at `pos`, for the message; the reading ends here.
     mark()
     scratch.clear()
-    while peekByte() >= 0 && isWordByte(peekByte())
+    while peekByte() >= 0 and isWordByte(peekByte())
       scratch.addOne(chunk(pos))
       take()
     Err(faultAtMark(s"unexpected word '${string.fromUtf8Lossy(scratch.toArray())}' where a value was expected"))
@@ -502,7 +502,7 @@ class JsonReader(
     scratch.clear()
     val negative = peekByte() == int('-')
     if negative then keep()
-    if !isDigit(peekByte()) then return Err(unexpectedFault("in a number, where a digit was expected"))
+    if not isDigit(peekByte()) then return Err(unexpectedFault("in a number, where a digit was expected"))
     val least = long(-9223372036854775807) - 1
     // The value builds on the negative side, which holds every `long` including the least.
     var acc: long = 0
@@ -515,24 +515,24 @@ class JsonReader(
       while isDigit(peekByte())
         val digit = long(peekByte() - int('0'))
         if fits
-          if acc < least / 10 || acc * 10 < least + digit then fits = false else acc = acc * 10 - digit
+          if acc < least / 10 or acc * 10 < least + digit then fits = false else acc = acc * 10 - digit
         keep()
     var whole = true
     if peekByte() == int('.')
       whole = false
       keep()
-      if !isDigit(peekByte()) then return Err(unexpectedFault("after a number's '.', where a digit was expected"))
+      if not isDigit(peekByte()) then return Err(unexpectedFault("after a number's '.', where a digit was expected"))
       while isDigit(peekByte())
         keep()
-    if peekByte() == int('e') || peekByte() == int('E')
+    if peekByte() == int('e') or peekByte() == int('E')
       whole = false
       keep()
-      if peekByte() == int('+') || peekByte() == int('-') then keep()
-      if !isDigit(peekByte()) then return Err(unexpectedFault("in a number's exponent, where a digit was expected"))
+      if peekByte() == int('+') or peekByte() == int('-') then keep()
+      if not isDigit(peekByte()) then return Err(unexpectedFault("in a number's exponent, where a digit was expected"))
       while isDigit(peekByte())
         keep()
     afterValue()
-    if whole && fits
+    if whole and fits
       if negative then return Ok(LongValue(acc))
       if acc != least then return Ok(LongValue(-acc))
     val digits = string.fromUtf8Lossy(scratch.toArray())
@@ -565,12 +565,12 @@ class JsonReader(
       if pos >= chunk.length
         keepRun(start)
         whole = false
-        if !refill() then return Err(fault("unexpected end of text in a string"))
+        if not refill() then return Err(fault("unexpected end of text in a string"))
         start = pos
         continue
       val b = int(chunk(pos))
       if b == int('"')
-        if !whole then keepRun(start)
+        if not whole then keepRun(start)
         textWhole = whole
         textChunk = chunk
         textStart = start
@@ -594,7 +594,7 @@ class JsonReader(
           whole = false
           ensure(n)
           start = pos
-        if !wellFormed(n) then return Err(fault("bytes that are not UTF-8"))
+        if not wellFormed(n) then return Err(fault("bytes that are not UTF-8"))
         pos += n
         column += 1
 
@@ -614,12 +614,12 @@ class JsonReader(
   // Whether the `n` bytes at `pos`, led by a byte at or above 0x80, are one well-formed UTF-8
   // sequence: no overlong form, no surrogate and nothing beyond U+10FFFF.
   private wellFormed(n: int) -> bool
-    if n == 1 || available() < n then return false
+    if n == 1 or available() < n then return false
     val lead = int(chunk(pos))
     val second = int(chunk(pos + 1))
     val lo = if lead == 0xe0 then 0xa0 elif lead == 0xf0 then 0x90 else 0x80
     val hi = if lead == 0xed then 0x9f elif lead == 0xf4 then 0x8f else 0xbf
-    if !(lo <= second <= hi) then return false
+    if not (lo <= second <= hi) then return false
     var k = 2
     while k < n
       if (int(chunk(pos + k)) & 0xc0) != 0x80 then return false
@@ -656,12 +656,12 @@ class JsonReader(
     )
     if 0xd800 <= code <= 0xdbff
       ensure(2)
-      if available() < 2 || chunk(pos) != byte(0x5c) || chunk(pos + 1) != byte(0x75)
+      if available() < 2 or chunk(pos) != byte(0x5c) or chunk(pos + 1) != byte(0x75)
         return Err(faultAtMark(s"a high surrogate \\u${hex4(code)} with no low surrogate after it"))
       take()
       take()
       val low = hexUnit()?
-      if !(0xdc00 <= low <= 0xdfff)
+      if not (0xdc00 <= low <= 0xdfff)
         return Err(
           faultAtMark(s"a high surrogate \\u${hex4(code)} followed by \\u${hex4(low)}, which is not a low surrogate")
         )
@@ -695,9 +695,9 @@ class JsonReader(
   // Moves past white space.
   private skipSpace()
     loop
-      if pos >= chunk.length && !refill() then return
+      if pos >= chunk.length and not refill() then return
       val b = chunk(pos)
-      if b == byte(0x20) || b == byte(0x09) || b == byte(0x0d)
+      if b == byte(0x20) or b == byte(0x09) or b == byte(0x0d)
         pos += 1
         column += 1
       elif b == byte(0x0a)
@@ -709,7 +709,7 @@ class JsonReader(
 
   // The byte at `pos`, or -1 at the end of the text.
   private peekByte() -> int
-    if pos >= chunk.length && !refill() then return -1
+    if pos >= chunk.length and not refill() then return -1
     int(chunk(pos))
 
   // Moves past the byte at `pos`, which is there, counting the line and column.
@@ -737,7 +737,7 @@ class JsonReader(
 
   // Reads until `n` bytes are left in `chunk`, or the text ends first.
   private ensure(n: int)
-    while available() < n && !ended
+    while available() < n and not ended
       val more = fetch()
       if more.length > 0
         val joined = Buffer[byte]()
@@ -782,11 +782,11 @@ class JsonReader(
   private unexpectedFault(context: string) -> JsonError
     val b = peekByte()
     if b < 0 then return fault(s"unexpected end of text $context")
-    if b < 0x20 || b == 0x7f then return fault(s"unexpected control character U+${hex4(b)} $context")
+    if b < 0x20 or b == 0x7f then return fault(s"unexpected control character U+${hex4(b)} $context")
     if b < 0x80 then return fault(s"unexpected '${char(b)}' $context")
     val n = sequenceLength(b)
     ensure(n)
-    if !wellFormed(n) then return fault("bytes that are not UTF-8")
+    if not wellFormed(n) then return fault("bytes that are not UTF-8")
     fault(s"unexpected '${string.fromUtf8Lossy(chunk.slice(pos, pos + n))}' $context")
 
 object JsonReader

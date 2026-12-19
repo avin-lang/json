@@ -45,12 +45,12 @@ keyResult[A: JsonDecoder & Display](text: string) -> string = json.decode[A](tex
 keyEverywhere[A: JsonDecoder & Display](text: string) -> string
   val whole = keyResult[A](text)
   val wrong = pieceDisagreements[A](text)
-  if !wrong.isEmpty then return s"$whole; ${wrong.mkString("; ")}"
+  if not wrong.isEmpty then return s"$whole; ${wrong.mkString("; ")}"
   val tree = json.parse(text).ok.get
   val fromTree = json.decode[A](tree) match
     Ok(a) -> s"decoded $a"
     Err(e) -> s"${e.message}"
-  if whole.startsWith("decoded") && fromTree != whole then return s"$whole; from the tree $fromTree"
+  if whole.startsWith("decoded") and fromTree != whole then return s"$whole; from the tree $fromTree"
   whole
 
 @test("a key written with escapes names the field its characters name")
@@ -181,6 +181,6 @@ keysManyRecords()
   assertEq(json.decode[Vector[KeyOneOff]](reordered), Ok(records))
   val mixed = Vector.tabulate(
     300,
-    i -> if i % 2 == 0 then json.encode(records(i)) else s"{\"ac\":${i * 2},\"bc\":${i * 3},\"ab\":$i}"
+    i -> if i rem 2 == 0 then json.encode(records(i)) else s"{\"ac\":${i * 2},\"bc\":${i * 3},\"ab\":$i}"
   )
   assertEq(json.decode[Vector[KeyOneOff]](mixed.mkString("[", ",", "]")), Ok(records))

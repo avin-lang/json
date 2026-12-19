@@ -124,9 +124,9 @@ impl EncoderSchema
   result() -> SchemaDef = build.result()
 
   field[F: JsonEncoder](f: FieldShape) -> EncoderSchema
-    if !f.has(JsonOmit)
+    if not f.has(JsonOmit)
       val s = F.jsonEncoderSchema(defs)
-      build.field(keyOf(f), s, !((defs.omitNone || f.has(JsonOmitNone)) && mayBeNone(s)))
+      build.field(keyOf(f), s, not ((defs.omitNone or f.has(JsonOmitNone)) and mayBeNone(s)))
     self
 
 // Walks a type for its decoder's definition: a field is required unless it has a default or its type
@@ -143,8 +143,8 @@ impl DecoderSchema
   result() -> SchemaDef = build.result()
 
   field[F: JsonDecoder](f: FieldShape) -> DecoderSchema
-    if !f.has(JsonOmit)
-      build.field(keyOf(f), F.jsonDecoderSchema(defs), !f.hasDefault && F.whenMissing() is None)
+    if not f.has(JsonOmit)
+      build.field(keyOf(f), F.jsonDecoderSchema(defs), not f.hasDefault and F.whenMissing() is None)
     self
 
 private val SchemaDialect: string = "https://json-schema.org/draft/2020-12/schema"
@@ -199,7 +199,7 @@ private defJson(d: SchemaDef, closed: bool) -> Json
       Some(tag) ->
         if v.fields.length > 0
           alternatives.addOne(objectJson(Some((tag, Json.obj(("const", Json.Str(v.name))))), v.fields, closed))
-        else if !bareDone
+        else if not bareDone
           bareDone = true
           alternatives.addOne(objectJson(Some((tag, Json.obj(("enum", Json.Arr(bare))))), Vector(), closed))
       None -> alternatives.addOne(objectJson(None, v.fields, closed))
@@ -243,6 +243,6 @@ private refFragment(name: string) -> string
   out.text
 
 private fragmentByte(b: int) -> bool =
-  int('a') <= b <= int('z') || int('A') <= b <= int('Z') || int('0') <= b <= int('9') || "-._!$&'()*+,;=:@".indexOf(
+  int('a') <= b <= int('z') or int('A') <= b <= int('Z') or int('0') <= b <= int('9') or "-._!$&'()*+,;=:@".indexOf(
     char(b)
   ) >= 0

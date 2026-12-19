@@ -113,7 +113,7 @@ mebibyte() -> Json
         ("name", Json.str(s"job $i \"quoted\"\tтекст 😀")),
         ("score", Json.num(real(i) / 7.0)),
         ("big", Json.num(long(i) * 1000000000000)),
-        ("tags", Json.arr(Json.str("a"), Json.Bool(i % 2 == 0), Json.Null, Json.arr(), Json.obj()))
+        ("tags", Json.arr(Json.str("a"), Json.Bool(i rem 2 == 0), Json.Null, Json.arr(), Json.obj()))
       )
     )
     i += 1

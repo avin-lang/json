@@ -102,13 +102,13 @@ renamed(i: int) -> Renamed = Renamed(
   s"First$i",
   s"Last$i",
   s"user$i@example.com",
-  s"+1-555-${i % 10000}",
-  s"${i % 900} Elm Street",
-  10000 + i % 90000,
+  s"+1-555-${i rem 10000}",
+  s"${i rem 900} Elm Street",
+  10000 + i rem 90000,
   "US",
-  i % 2 == 0,
-  i % 3 == 0,
-  i % 500,
+  i rem 2 == 0,
+  i rem 3 == 0,
+  i rem 500,
   "2026-12-15T10:00:00Z",
   "2025-01-01T00:00:00Z",
   "2026-12-16T00:00:00Z",
@@ -117,7 +117,7 @@ renamed(i: int) -> Renamed = Renamed(
   "en",
   "UTC",
   s"R$i",
-  i % 5 == 0
+  i rem 5 == 0
 )
 
 // `text`, an array of objects, with each object's members in the order `order` gives for its count.
@@ -131,12 +131,12 @@ customer(i: int) -> Customer = Customer(
   long(i) * 7919,
   s"Customer number $i",
   s"customer$i@example.com",
-  18 + i % 60,
-  i % 3 != 0,
+  18 + i rem 60,
+  i rem 3 != 0,
   real(i) * 0.25,
-  if i % 2 == 0 then Some(s"nick$i") else None,
-  Address(s"${i % 900} Main Street", if i % 2 == 0 then "Springfield" else "Shelbyville", 10000 + i % 90000),
-  ["alpha", "beta", s"tag${i % 17}"],
+  if i rem 2 == 0 then Some(s"nick$i") else None,
+  Address(s"${i rem 900} Main Street", if i rem 2 == 0 then "Springfield" else "Shelbyville", 10000 + i rem 90000),
+  ["alpha", "beta", s"tag${i rem 17}"],
   [i, i + 1, i + 2, i + 3],
   "2026-12-16T05:13:00Z",
   long(i) * 1000003
@@ -182,7 +182,7 @@ wide(i: int) -> Wide = Wide(
   i + 18,
   "o",
   i + 19,
-  i % 2 == 0
+  i rem 2 == 0
 )
 
 // The fastest and the median of `rounds` runs of `body`, in milliseconds.
@@ -210,7 +210,7 @@ main(args: Vector[string])
     rounds,
     () -> json.decode[Vector[Wide]](reversed).ok.get.length
   )
-  val shuffled = reorderedText(wides, n -> Vector.tabulate(n, i -> (i * 7 + 1) % n))
+  val shuffled = reorderedText(wides, n -> Vector.tabulate(n, i -> (i * 7 + 1) rem n))
   timed(
     "typed 40 fields x 2000, keys shuffled",
     rounds,
@@ -222,7 +222,7 @@ main(args: Vector[string])
     rounds,
     () -> json.decode[Vector[Renamed]](renames).ok.get.length
   )
-  val renamesShuffled = reorderedText(renames, n -> Vector.tabulate(n, i -> (i * 7 + 1) % n))
+  val renamesShuffled = reorderedText(renames, n -> Vector.tabulate(n, i -> (i * 7 + 1) rem n))
   timed(
     "typed 20 renamed fields x 5000, keys shuffled",
     rounds,

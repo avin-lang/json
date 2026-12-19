@@ -410,7 +410,7 @@ create(request: ServerRequest) -> Response = request.jsonBody[NewTodo]() match
   Err(answer) -> answer
 
 val handler: Handler = request ->
-  if request.method == "POST" && request.path == "/todos" then create(request)
+  if request.method == "POST" and request.path == "/todos" then create(request)
   else Response.text(404, "Not Found")
 ```
 

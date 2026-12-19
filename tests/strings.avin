@@ -104,7 +104,7 @@ everyCharacterRoundTrips()
   val all = StringWriter()
   var code = 0
   while code < 0x110000
-    if !(0xd800 <= code <= 0xdfff) then all.writeChar(char(code))
+    if not (0xd800 <= code <= 0xdfff) then all.writeChar(char(code))
     code += if code < 0x10000 then 1 else 0x3ff
   val s = all.text
   assertEq(read(Json.Str(s).render), s)

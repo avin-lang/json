@@ -146,8 +146,8 @@ tableText(names: Vector[string], order: Vector[int]) -> string =
 // first: reversed, and, where `n` allows, stepping by seven from the second.
 outOfOrder(n: int) -> Vector[Vector[int]]
   val reversed = Vector.tabulate(n, i -> n - 1 - i)
-  if 6 % n == 0 then return [reversed]
-  [reversed, Vector.tabulate(n, i -> (i * 7 + 1) % n)]
+  if 6 rem n == 0 then return [reversed]
+  [reversed, Vector.tabulate(n, i -> (i * 7 + 1) rem n)]
 
 // `T` decoded, everywhere, from its keys in each order of `outOfOrder`, each the value `1` to `n`.
 everyOrder[T: JsonDecoder & Display](type: string, names: Vector[string])
@@ -235,14 +235,14 @@ keysFromThreads()
   val names = Vector.tabulate(17, i -> s"t$i")
   val expected = s"decoded TableThreads(${Vector.tabulate(17, i -> i + 1).mkString(", ")})"
   val reversed = tableText(names, Vector.tabulate(17, i -> 16 - i))
-  val stepped = tableText(names, Vector.tabulate(17, i -> (i * 7 + 1) % 17))
+  val stepped = tableText(names, Vector.tabulate(17, i -> (i * 7 + 1) rem 17))
   val right = Atomic(0)
   scope(s ->
     for t in 0 ..< 12
       s.spawn(() ->
         var good = 0
         for _ in 0 ..< 20
-          if keyResult[TableThreads](if t % 2 == 0 then reversed else stepped) == expected then good += 1
+          if keyResult[TableThreads](if t rem 2 == 0 then reversed else stepped) == expected then good += 1
           if json.decode[TableThreads](json.parse(reversed).ok.get).isOk then good += 1
         right.add(good)))
   assertEq(right.load(), 12 * 40)

@@ -130,7 +130,7 @@ impl KeyTable
     var s = firstSlot(h, mask)
     var p = slots(s)
     while p != 0
-      if hashes(s) == h && r.nameIs(names(p - 1)) then return p - 1
+      if hashes(s) == h and r.nameIs(names(p - 1)) then return p - 1
       s = (s + 1) & mask
       p = slots(s)
     -1
@@ -149,16 +149,16 @@ private keyTable(v: VariantShape) -> KeyTable
   val hashes = Array.fill(size, 0)
   var i = 0
   while i < n
-    if !omitted(fields(i))
+    if not omitted(fields(i))
       val h = nameHash(names(i))
       var s = firstSlot(h, size - 1)
       var taken = false
-      while slots(s) != 0 && !taken
+      while slots(s) != 0 and not taken
         if names(slots(s) - 1) == names(i)
           taken = true
         else
           s = (s + 1) & (size - 1)
-      if !taken
+      if not taken
         slots(s) = i + 1
         hashes(s) = h
         named(i) = true
@@ -363,7 +363,7 @@ impl ShapeVisitor for FieldWriter
 
 impl FieldWriter
   field[F: JsonEncoder](f: FieldShape, value: F) -> FieldWriter
-    if !f.has(JsonOmit) && !(value.isJsonNone() && (out.omitNone || f.has(JsonOmitNone)))
+    if not f.has(JsonOmit) and not (value.isJsonNone() and (out.omitNone or f.has(JsonOmitNone)))
       out.key(keyOf(f))
       value.encode(out)
     self
@@ -398,7 +398,7 @@ impl ShapeBuilder[JsonError] for FieldReader
     r.beginObject()?
     if t.variantCount == 1 then return Ok(0)
     val tag = tagOf(t)
-    if !r.nextName()? || !r.nameIs(tag) then return Err(r.error(s"expected \"$tag\" first, naming the variant"))
+    if not r.nextName()? or not r.nameIs(tag) then return Err(r.error(s"expected \"$tag\" first, naming the variant"))
     val name = r.readString().mapErr(e -> e.inField(tag))?
     t.variants.find(v -> nameOf(v) == name) match
       Some(v) -> Ok(v.index)
@@ -409,7 +409,7 @@ impl ShapeBuilder[JsonError] for FieldReader
     val n = table.names.length
     while r.nextName()?
       val e = expected
-      if e < n && table.named(e) && r.nameIs(table.names(e))
+      if e < n and table.named(e) and r.nameIs(table.names(e))
         expected = e + 1
         return Ok(Some(table.indices(e)))
       val i = table.find(r)

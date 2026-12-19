@@ -154,7 +154,7 @@ endAndDepth()
 
 @test("a long document of derived records decodes from small pieces as from the whole text")
 manyRecords()
-  val parts = (0 ..< 2000).map(i -> Part(s"p$i é", i, [s"$i"], if i % 3 == 0 then Some("n") else None)).toVector
+  val parts = (0 ..< 2000).map(i -> Part(s"p$i é", i, [s"$i"], if i rem 3 == 0 then Some("n") else None)).toVector
   val text = json.encode(parts)
   assertEq(inPieces[Vector[Part]](text, 7), Ok(parts))
   assertEq(inPieces[Vector[Part]](text, 1).map(v -> v.length), Ok(2000))
