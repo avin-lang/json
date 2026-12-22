@@ -106,3 +106,10 @@ readmeSchema()
     }
     """
   assertEq(json.decoderSchema[Guest]().toJson(), json.parse(expected).ok.get)
+
+data TaskPatch(title: Option[Option[string]], due: Option[Option[int]]) derives JsonEncoder, JsonDecoder
+
+@test("the README's patch example: an absent key is None, null is Some(None), and each is written so")
+readmePatch()
+  assertEq(json.decode[TaskPatch]("{\"due\": null}"), Ok(TaskPatch(None, Some(None))))
+  assertEq(json.encode(TaskPatch(Some(Some("tea")), None)), "{\"title\":\"tea\"}")

@@ -15,6 +15,11 @@ trait JsonEncoder
   // The schema of what `encode` writes, adding the definitions it reaches to `defs`: a derived
   // encoder's is its definition's reference, and a hand-written impl's is `Anything` unless it says.
   static jsonEncoderSchema(defs: SchemaDefs) -> SchemaType = Anything
+  // Whether the type is an `Option`, whose `None` is written `null`.
+  static jsonEncodesOption() -> bool = false
+  // Whether a field of the type is left out where its value is `None`, marked `@JsonOmitNone` or not:
+  // so for an `Option` of an `Option`, whose `Some(None)` is the `null`.
+  static jsonLeavesOutNone() -> bool = false
 
 // A value read from JSON. The value of a field absent from the input is the core's `Missable` answer
 // for its type, the one every format's decoder shares: `Some(None)` for an `Option`, and otherwise
@@ -23,6 +28,11 @@ trait JsonDecoder: Missable
   static decode(r: JsonReader) -> Result[Self, JsonError]
   // The schema of what `decode` reads, as `JsonEncoder.jsonEncoderSchema` is of what is written.
   static jsonDecoderSchema(defs: SchemaDefs) -> SchemaType = Anything
+  // Whether the type is an `Option`, which reads `null` as `None`.
+  static jsonDecodesOption() -> bool = false
+  // The value of a field of the type that the input has, `decode`'s but for an `Option` of an
+  // `Option`, whose outer `Option` says whether the field was there: `null` is `Some(None)`.
+  static decodeJsonField(r: JsonReader) -> Result[Self, JsonError] = Self.decode(r)
 
 // A field's or a variant's name in JSON, in place of its name in the program.
 data JsonKey(name: string)
@@ -37,7 +47,8 @@ impl Annotation for JsonTag
 object JsonOmit: Annotation
 
 // A field left out of the object where its value is `None`, rather than written as `null`; any other
-// value is written. A field absent from the input is `None` whether or not it is marked.
+// value is written. A field absent from the input is `None` whether or not it is marked. A field of an
+// `Option` of an `Option` is left out where it is `None` without the mark.
 object JsonOmitNone: Annotation
 
 // `value` as compact JSON text. With `omitNone`, every field whose value is `None` is left out, as if
@@ -227,9 +238,13 @@ impl JsonDecoder for Json
 impl Missable for Json
 
 // An `Option` is `null` when it is `None`, and its value otherwise; a field of an `Option` type absent
-// from the input is `None`.
+// from the input is `None`. An `Option` of an `Option` has two values to tell apart that are not a
+// value of `A`: as a field, `None` is the field left out and `Some(None)` is `null`; anywhere else
+// nothing can be left out, both are written `null`, and `null` reads as `None`.
 impl[A: JsonEncoder] JsonEncoder for Option[A]
   static jsonEncoderSchema(defs: SchemaDefs) -> SchemaType = nullable(A.jsonEncoderSchema(defs))
+  static jsonEncodesOption() -> bool = true
+  static jsonLeavesOutNone() -> bool = A.jsonEncodesOption()
   encode(out: JsonWriter) = self match
     Some(a) -> a.encode(out)
     None -> out.writeNull()
@@ -239,6 +254,9 @@ impl[A: JsonDecoder] JsonDecoder for Option[A]
   static jsonDecoderSchema(defs: SchemaDefs) -> SchemaType = nullable(A.jsonDecoderSchema(defs))
   static decode(r: JsonReader) -> Result[Option[A], JsonError] =
     if r.takeNull() then Ok(None) else A.decode(r).map(a -> Some(a))
+  static jsonDecodesOption() -> bool = true
+  static decodeJsonField(r: JsonReader) -> Result[Option[A], JsonError] =
+    if A.jsonDecodesOption() then A.decode(r).map(a -> Some(a)) else Option[A].decode(r)
 
 // A vector and a list are arrays, the path of an error in an element naming its index.
 impl[A: JsonEncoder] JsonEncoder for Vector[A]
@@ -363,7 +381,8 @@ impl ShapeVisitor for FieldWriter
 
 impl FieldWriter
   field[F: JsonEncoder](f: FieldShape, value: F) -> FieldWriter
-    if not f.has(JsonOmit) and not (value.isJsonNone() and (out.omitNone or f.has(JsonOmitNone)))
+    val leftOut = value.isJsonNone() and (out.omitNone or F.jsonLeavesOutNone() or f.has(JsonOmitNone))
+    if not f.has(JsonOmit) and not leftOut
       out.key(keyOf(f))
       value.encode(out)
     self
@@ -423,7 +442,7 @@ impl ShapeBuilder[JsonError] for FieldReader
 
 impl FieldReader
   field[F: JsonDecoder](f: FieldShape) -> Result[F, JsonError]
-    val value = F.decode(r)
+    val value = F.decodeJsonField(r)
     if value is Err(e) then return Err(e.inField(keyOf(f)))
     value
 
