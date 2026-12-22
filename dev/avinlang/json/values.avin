@@ -7,10 +7,12 @@ module dev.avinlang.json
 
 import avin.math.Rational
 import avin.net.{IpAddress, Url}
+
 import avin.time.{
   Date, DateTime, Instant, Period, Time, TimeParseError, Zoned, parseDate, parseDateTime, parsePeriod, parseTime,
   parseTimestamp, parseZoned
 }
+
 import avin.uuid.Uuid
 
 // The value `read` makes of the string that is the next value. `read` answers why a text is not
@@ -48,11 +50,8 @@ impl JsonEncoder for Time
 
 impl JsonDecoder for Time
   static jsonDecoderSchema(defs: SchemaDefs) -> SchemaType = StringType
-  static decode(r: JsonReader) -> Result[Time, JsonError] = readText(
-    r,
-    "a time of day",
-    s -> parseTime(s).mapErr(reason)
-  )
+  static decode(r: JsonReader) -> Result[Time, JsonError] =
+    readText(r, "a time of day", s -> parseTime(s).mapErr(reason))
 
 // A date and a time with no zone, `2026-12-22T09:30:00`.
 impl JsonEncoder for DateTime
@@ -61,11 +60,8 @@ impl JsonEncoder for DateTime
 
 impl JsonDecoder for DateTime
   static jsonDecoderSchema(defs: SchemaDefs) -> SchemaType = StringType
-  static decode(r: JsonReader) -> Result[DateTime, JsonError] = readText(
-    r,
-    "a date and time",
-    s -> parseDateTime(s).mapErr(reason)
-  )
+  static decode(r: JsonReader) -> Result[DateTime, JsonError] =
+    readText(r, "a date and time", s -> parseDateTime(s).mapErr(reason))
 
 // An instant is written in UTC, `2026-12-22T14:30:00Z`, and read at any offset.
 impl JsonEncoder for Instant
@@ -74,11 +70,8 @@ impl JsonEncoder for Instant
 
 impl JsonDecoder for Instant
   static jsonDecoderSchema(defs: SchemaDefs) -> SchemaType = FormatType("date-time")
-  static decode(r: JsonReader) -> Result[Instant, JsonError] = readText(
-    r,
-    "an instant",
-    s -> parseTimestamp(s).mapErr(reason)
-  )
+  static decode(r: JsonReader) -> Result[Instant, JsonError] =
+    readText(r, "an instant", s -> parseTimestamp(s).mapErr(reason))
 
 // A reading in a zone is its date, time and offset, and the zone's name in brackets where the zone is
 // more than an offset: `2026-12-22T09:30:00-05:00[America/Toronto]`. The brackets are no part of JSON
@@ -89,11 +82,8 @@ impl JsonEncoder for Zoned
 
 impl JsonDecoder for Zoned
   static jsonDecoderSchema(defs: SchemaDefs) -> SchemaType = StringType
-  static decode(r: JsonReader) -> Result[Zoned, JsonError] = readText(
-    r,
-    "a time in a zone",
-    s -> parseZoned(s).mapErr(reason)
-  )
+  static decode(r: JsonReader) -> Result[Zoned, JsonError] =
+    readText(r, "a time in a zone", s -> parseZoned(s).mapErr(reason))
 
 // A period is its ISO 8601 form, `P1Y2M3D`. Its schema is any string, since JSON Schema's `duration`
 // has no negative part and no days straight after years, both of which a period may have.
@@ -103,11 +93,8 @@ impl JsonEncoder for Period
 
 impl JsonDecoder for Period
   static jsonDecoderSchema(defs: SchemaDefs) -> SchemaType = StringType
-  static decode(r: JsonReader) -> Result[Period, JsonError] = readText(
-    r,
-    "a period",
-    s -> parsePeriod(s).mapErr(reason)
-  )
+  static decode(r: JsonReader) -> Result[Period, JsonError] =
+    readText(r, "a period", s -> parsePeriod(s).mapErr(reason))
 
 // A UUID is its 36 characters, written in lower case and read in either.
 impl JsonEncoder for Uuid
@@ -119,7 +106,7 @@ impl JsonDecoder for Uuid
   static decode(r: JsonReader) -> Result[Uuid, JsonError] = readText(
     r,
     "a UUID",
-    s -> Uuid.parse(s).okOr("expected 32 hexadecimal digits in groups of 8, 4, 4, 4 and 12 apart by hyphens")
+    s -> Uuid.parse(s).okOr("expected 32 hexadecimal digits in groups of 8, 4, 4, 4 and 12 apart by hyphens"),
   )
 
 impl JsonMapKey for Uuid
@@ -134,11 +121,8 @@ impl JsonEncoder for Url
 
 impl JsonDecoder for Url
   static jsonDecoderSchema(defs: SchemaDefs) -> SchemaType = FormatType("iri")
-  static decode(r: JsonReader) -> Result[Url, JsonError] = readText(
-    r,
-    "a URL",
-    s -> Url.parse(s).mapErr(e -> e.message)
-  )
+  static decode(r: JsonReader) -> Result[Url, JsonError] =
+    readText(r, "a URL", s -> Url.parse(s).mapErr(e -> e.message))
 
 // An IP address of either version, which no one format of JSON Schema names.
 impl JsonEncoder for IpAddress
@@ -147,11 +131,8 @@ impl JsonEncoder for IpAddress
 
 impl JsonDecoder for IpAddress
   static jsonDecoderSchema(defs: SchemaDefs) -> SchemaType = StringType
-  static decode(r: JsonReader) -> Result[IpAddress, JsonError] = readText(
-    r,
-    "an IP address",
-    s -> IpAddress.parse(s).okOr("expected an address like 192.168.0.1 or ::1")
-  )
+  static decode(r: JsonReader) -> Result[IpAddress, JsonError] =
+    readText(r, "an IP address", s -> IpAddress.parse(s).okOr("expected an address like 192.168.0.1 or ::1"))
 
 // A `BigInt` and a `BigDecimal` are numbers, every digit written and every digit read, a decimal with
 // the places it has: `1.50` is not `1.5`.

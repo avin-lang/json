@@ -6,9 +6,11 @@ import dev.avinlang.json
 import dev.avinlang.json.{Json, JsonDecoder, JsonEncoder, JsonError, JsonReader}
 import avin.math.Rational
 import avin.net.{IpAddress, Url}
+
 import avin.time.{
   Date, DateTime, Instant, Period, Time, Zoned, date, dateTime, epochMicros, fixedZone, minutes, time, utc, zone
 }
+
 import avin.toml
 import avin.toml.{TomlDecoder, TomlEncoder}
 import avin.uuid.Uuid
@@ -70,7 +72,7 @@ instants()
   isText(Instant.Max, s"\"${Instant.Max}\"")
   assertEq(
     json.decode[Instant]("\"2026-12-22T09:30:00-05:00\""),
-    json.decode[Instant]("\"2026-12-22T14:30:00Z\"")
+    json.decode[Instant]("\"2026-12-22T14:30:00Z\""),
   )
 
 @test("a zoned time is its reading and offset, and its zone's name where it is more than an offset")
@@ -114,8 +116,9 @@ urls()
     "mailto:a@b.example",
     "file:///etc/hosts",
     "http://h?",
-    "https://example.com/é"
-  ] do isText(Url(text), json.quote(text))
+    "https://example.com/é",
+  ]
+    isText(Url(text), json.quote(text))
   assertEq(json.encode(json.decode[Url]("\"HTTPS://Example.com:443/A\"").ok.get), "\"https://example.com/A\"")
 
 @test("an IP address is its text, of either version")
@@ -139,7 +142,7 @@ hugeNumbers() -> Vector[BigInt] = [
   BigInt("9223372036854775808"),
   BigInt("-9223372036854775809"),
   BigInt("123456789012345678901234567890"),
-  BigInt(10).pow(400) + BigInt(1)
+  BigInt(10).pow(400) + BigInt(1),
 ]
 
 @test("a BigInt beyond a long, and beyond a real, is read exactly, wherever it stands")
@@ -206,7 +209,7 @@ derivedFields()
   assertEq(json.decode[Task](json.toTree(task)), Ok(task))
   assertEq(
     json.decode[Task](s"{\"name\":\"a\",\"id\":\"$someId\"}"),
-    Ok(Task("a", None, Uuid.parse(someId).get))
+    Ok(Task("a", None, Uuid.parse(someId).get)),
   )
   assertEq(refusal[Task]("{\"name\":\"a\",\"due\":null}"), "missing field \"id\" at line 1, column 23")
 
@@ -214,15 +217,15 @@ derivedFields()
 derivedErrors()
   assertEq(
     refusal[Task]("{\"name\":\"a\",\n \"due\":\"2026-13-01\"}"),
-    "due: \"2026-13-01\" is not a date (month is out of range) at line 2, column 8"
+    "due: \"2026-13-01\" is not a date (month is out of range) at line 2, column 8",
   )
   assertEq(
     refusal[Vector[Task]](s"[{\"name\":\"a\",\"id\":\"$someId\",\"cost\":\"4.50\"}]"),
-    "[0].cost: expected a number, found a string at line 1, column 64"
+    "[0].cost: expected a number, found a string at line 1, column 65",
   )
   assertEq(
     json.decode[Task](Json.obj(("name", Json.str("a")), ("due", Json.str("soon")))).err.get.toString(),
-    "due: \"soon\" is not a date (expected a year of four digits, or a sign and more at byte 0)"
+    "due: \"soon\" is not a date (expected a digit of the year at byte 0)",
   )
 
 @test("text that is not a value of the type is refused, quoted, with the reason")
@@ -236,37 +239,37 @@ refusedTexts()
     (refusal[Time]("\"24:00\""), "\"24:00\" is not a time of day (hour is out of range)"),
     (
       refusal[DateTime]("\"2026-12-22\""),
-      "\"2026-12-22\" is not a date and time (expected 'T' or a space at byte 10)"
+      "\"2026-12-22\" is not a date and time (expected 'T' or a space at byte 10)",
     ),
     (
       refusal[Instant]("\"2026-12-22T09:30:00\""),
-      "\"2026-12-22T09:30:00\" is not an instant (expected an offset like Z, +05:30 or -0800 at byte 19)"
+      "\"2026-12-22T09:30:00\" is not an instant (expected an offset like Z, +05:30 or -0800 at byte 19)",
     ),
     (
       refusal[Zoned]("\"2026-12-22T09:30:00-05:00[Mars/Base]\""),
-      "\"2026-12-22T09:30:00-05:00[Mars/Base]\" is not a time in a zone (no zone is named 'Mars/Base')"
+      "\"2026-12-22T09:30:00-05:00[Mars/Base]\" is not a time in a zone (no zone is named 'Mars/Base')",
     ),
     (
       refusal[Zoned]("\"2026-12-22T09:30:00-04:00[America/Toronto]\""),
-      "\"2026-12-22T09:30:00-04:00[America/Toronto]\" is not a time in a zone (offset is out of range)"
+      "\"2026-12-22T09:30:00-04:00[America/Toronto]\" is not a time in a zone (offset is out of range)",
     ),
     (refusal[Period]("\"1y\""), "\"1y\" is not a period (expected 'P' at byte 0)"),
     (
       refusal[Uuid]("\"123\""),
-      "\"123\" is not a UUID (expected 32 hexadecimal digits in groups of 8, 4, 4, 4 and 12 apart by hyphens)"
+      "\"123\" is not a UUID (expected 32 hexadecimal digits in groups of 8, 4, 4, 4 and 12 apart by hyphens)",
     ),
     (refusal[Url]("\"/a/b\""), "\"/a/b\" is not a URL (no scheme)"),
     (refusal[Url]("\"http://a b\""), "\"http://a b\" is not a URL (character not allowed at index 8)"),
     (
       refusal[IpAddress]("\"1.2.3.256\""),
-      "\"1.2.3.256\" is not an IP address (expected an address like 192.168.0.1 or ::1)"
+      "\"1.2.3.256\" is not an IP address (expected an address like 192.168.0.1 or ::1)",
     ),
     (refusal[BigInt]("1.5"), "the number 1.5 is not a whole number"),
     (refusal[BigInt]("\"15\""), "expected a number, found a string"),
     (refusal[BigDecimal]("\"1.5\""), "expected a number, found a string"),
     (refusal[Rational]("\"1/0\""), "\"1/0\" is not a fraction (expected a fraction like 1/3 or a decimal)"),
     (refusal[Rational]("\"hello\""), "\"hello\" is not a fraction (expected a fraction like 1/3 or a decimal)"),
-    (refusal[Rational]("0.5"), "expected a fraction, found a number")
+    (refusal[Rational]("0.5"), "expected a fraction, found a number"),
   ]
     if actual != s"$expected at line 1, column 1" then wrong.addOne(s"expected $expected, found $actual")
   assertEq(wrong.toVector, Vector.empty[string]())
@@ -281,7 +284,7 @@ exponents()
     assertEq(refusal[BigDecimal](text), why)
     assertEq(
       refusal[Rational](s"\"$text\""),
-      s"\"$text\" is not a fraction (its exponent is outside -9999 to 9999) at line 1, column 1"
+      s"\"$text\" is not a fraction (its exponent is outside -9999 to 9999) at line 1, column 1",
     )
 
 @test("a number too large for a real stays an error to every other reader, naming its element")
@@ -290,8 +293,14 @@ beyondReal()
   assertEq(refusal[Vector[real]]("[1.0,1e400]"), "[1]: the number 1e400 is too large for a real at line 1, column 6")
   assertEq(refusal[Vector[int]]("[1e400]"), "[0]: the number 1e400 is too large for a real at line 1, column 2")
   assertEq(refusal[Json]("[1e400]"), "the number 1e400 is too large for a real at line 1, column 2")
-  assertEq(refusal[Vector[Option[string]]]("[1e400]"), "[0]: the number 1e400 is too large for a real at line 1, column 2")
-  assertEq(refusal[Vector[BigInt]]("[1e400"), "unexpected end of the text in an array, where ',' or ']' was expected at line 1, column 7")
+  assertEq(
+    refusal[Vector[Option[string]]]("[1e400]"),
+    "[0]: the number 1e400 is too large for a real at line 1, column 2",
+  )
+  assertEq(
+    refusal[Vector[BigInt]]("[1e400"),
+    "unexpected end of text in an array, where ',' or ']' was expected at line 1, column 7",
+  )
 
 @test("a failure to read the source inside a big number is that failure, not a shorter number")
 failedRead()
@@ -310,7 +319,7 @@ mapKeys()
   assertEq(json.decode[TreeMap[Uuid, bool]](s"{\"$someId\":true}"), Ok(byId))
   assertEq(
     refusal[TreeMap[Date, int]]("{\"soon\":1}"),
-    "soon: the key \"soon\" is not a key of this map's type at line 1, column 2"
+    "soon: the key \"soon\" is not a key of this map's type at line 1, column 2",
   )
   assert(json.decode[TreeMap[Uuid, int]]("{\"1\":1}").isErr)
 
@@ -332,11 +341,25 @@ schemas()
     schemaOf[Zoned](),
     schemaOf[Period](),
     schemaOf[IpAddress](),
-    schemaOf[Rational]()
-  ] do assertEq(text, "{\"type\":\"string\"}")
+    schemaOf[Rational](),
+  ]
+    assertEq(text, "{\"type\":\"string\"}")
   assertEq(schemaOf[BigInt](), "{\"type\":\"integer\"}")
   assertEq(schemaOf[BigDecimal](), "{\"type\":\"number\"}")
   assertEq(schemaOf[Option[Date]](), "{\"anyOf\":[{\"type\":\"string\",\"format\":\"date\"},{\"type\":\"null\"}]}")
+
+data Bill(due: Option[Date], total: BigDecimal) derives JsonEncoder, JsonDecoder
+
+@test("the README's example of these types: a bill written, and one whose date is none refused")
+readmeValues()
+  assertEq(
+    json.encode(Bill(Some(date(2026, 12, 22)), BigDecimal("4.50"))),
+    "{\"due\":\"2026-12-22\",\"total\":4.50}",
+  )
+  assertEq(
+    refusal[Bill]("{\"due\": \"2026-13-01\", \"total\": 1}"),
+    "due: \"2026-13-01\" is not a date (month is out of range) at line 1, column 9",
+  )
 
 data Visit(day: Date, later: Option[Date]) derives JsonEncoder, JsonDecoder, TomlEncoder, TomlDecoder
 

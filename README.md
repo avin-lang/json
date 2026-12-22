@@ -167,6 +167,7 @@ data JsonEvent
 | `nextKey()` | The next member's name, or `None` at the object's end, moving past it |
 | `readString()`, `readBool()` | The next value, which must be of that kind |
 | `readLong()`, `readInt()`, `readReal()` | The next value, a number, taken as `asLong`, `asInt` and `asReal` take one |
+| `readBigInt()`, `readBigDecimal()` | The next value, a number of any size, read from its digits |
 | `takeNull()` | Whether the next value is `null`, moving past it when it is; anything else is left for the next call |
 | `skipValue()` | Moves past the next value, whatever it holds |
 | `readValue()` | The next value whole, as a `Json` |
@@ -272,7 +273,8 @@ main()
 | `bool`, `int`, `long`, `real`, `string` | `true`/`false`, a number, a string; a NaN or an infinity as `null` |
 | `Option[A]` | `null` for `None`, and the value otherwise |
 | `Vector[A]`, `List[A]` | An array |
-| `Map[K, A]`, `HashMap[K, A]`, `TreeMap[K, A]` | An object, in the map's order; `K` is a `JsonMapKey`: a `string`, or an `int` or a `long` written as its digits |
+| `Map[K, A]`, `HashMap[K, A]`, `TreeMap[K, A]` | An object, in the map's order; `K` is a `JsonMapKey`: a `string`, or an `int` or a `long` written as its digits, or a `Date` or a `Uuid` as its text |
+| `BigInt`, `BigDecimal`, dates and times, `Uuid`, `Url`, `IpAddress`, `Rational` | [Their own text](#the-standard-librarys-value-types), the first two as a number and the others as a string |
 | `Json` | Itself |
 
 - **`json.encode(value)`** is the compact text; **`json.decode[A](text, maxDepth)`** the value, with
@@ -310,6 +312,52 @@ main()
   trait, as a map literal is, has both: it is written whatever map it holds, and read as a hash
   map, the map a literal builds.
 
+## The standard library's value types
+
+```avin
+import avin.time.{Date, date}
+import dev.avinlang.json
+import dev.avinlang.json.{JsonDecoder, JsonEncoder}
+
+data Bill(due: Option[Date], total: BigDecimal) derives JsonEncoder, JsonDecoder
+
+main()
+  println(json.encode(Bill(Some(date(2026, 12, 22)), BigDecimal("4.50"))))  // {"due":"2026-12-22","total":4.50}
+  println(json.decode[Bill]("{\"due\": \"2026-13-01\", \"total\": 1}").err.get)
+  // due: "2026-13-01" is not a date (month is out of range) at line 1, column 9
+```
+
+| A type | In JSON | Its schema |
+| --- | --- | --- |
+| `Date` | `"2026-12-22"` | A string, `"format": "date"` |
+| `Time` | `"09:30:00"`, `"09:30:00.25"` | A string |
+| `DateTime` | `"2026-12-22T09:30:00"` | A string |
+| `Instant` | `"2026-12-22T14:30:00Z"`, in UTC; read at any offset | A string, `"format": "date-time"` |
+| `Zoned` | `"2026-12-22T09:30:00-05:00[America/Toronto]"`, without the brackets where the zone is only an offset | A string |
+| `Period` | `"P1Y2M3D"`, as `toIsoString` writes it | A string |
+| `Uuid` | `"123e4567-e89b-12d3-a456-426614174000"`, read in either case | A string, `"format": "uuid"` |
+| `Url` | `"https://example.com/a?q=1"` | A string, `"format": "iri"` |
+| `IpAddress` | `"192.168.0.1"`, `"::1"` | A string |
+| `Rational` | `"1/3"`, `"2"`; a decimal such as `"0.25"` is read too | A string |
+| `BigInt` | `123456789012345678901234567890` | `{"type": "integer"}` |
+| `BigDecimal` | `19.90` | `{"type": "number"}` |
+
+- **Each type is read by its own parser**, `parseDate`, `Uuid.parse` and so on, so whatever text the
+  type accepts is accepted here. Text it refuses is an error quoting it and saying why.
+- **A `BigInt` and a `BigDecimal` are read from the number's digits**, never through a `real`: every
+  digit is kept, a decimal keeps its places (`4.50`), and a number too large for a `real` is read.
+  `JsonReader.readBigInt()` and `readBigDecimal()` read one, and `JsonWriter.bigInt` and `bigDecimal`
+  write one. A `BigInt` takes `3.0` and `1e3`, as an `int` does.
+- **An exponent beyond 9999 either way is an error**, for these two and for a `Rational`: such a
+  number is held as all its digits, so `1e2000000000` would ask for gigabytes. A number written out in
+  full may have any length.
+- **A `Json` value holds a number as a `long` or a `real`**, so `toTree` keeps of a `BigInt` or a
+  `BigDecimal` what `parse` would: a `Long`, or the nearest `Real`. One too large for a `real` traps
+  there, as its text is an error to `parse`.
+- A schema names a format only where every text of the type is in it, but for a year outside 0 to 9999:
+  JSON Schema's `time` and `date-time` want an offset, and its `duration` has no negative parts.
+- A `Duration` has neither encoder nor decoder, since the standard library does not read one from text.
+
 ## From and to a `Json` value
 
 ```text
@@ -328,7 +376,9 @@ message, `textDocument.uri: expected a string, found a number`.
 
 `toTree(value)` is the `Json` that `encode(value)` writes, member for member in the same order, so
 `s"${json.toTree(v)}"` is `json.encode(v)` and `json.parse(json.encode(v))` is `Ok(json.toTree(v))`.
-A NaN or an infinity, which text writes as `null`, is `Null`. `omitNone` is as in `encode`.
+A NaN or an infinity, which text writes as `null`, is `Null`. A `BigInt` or a `BigDecimal` with more
+digits or places than a `long` or a `real` keeps is the exception to the first of these: the tree has
+the nearest number. `omitNone` is as in `encode`.
 `JsonWriter.toTree()` is the writer behind it, whose `tree()` is the value written.
 
 ## Schemas
@@ -359,6 +409,7 @@ json.decoderSchema[Guest]().toJson()  // wrapped here:
 | --- | --- |
 | `bool`, `real`, `string` | `{"type": "boolean"}`, `{"type": "number"}`, `{"type": "string"}` |
 | `int`, `long` | `{"type": "integer"}` with the type's `minimum` and `maximum`, so the two differ |
+| A value type of the standard library | [As listed with it](#the-standard-librarys-value-types): an `IntegerType`, a `RealType`, a `StringType` or a `FormatType(format)` |
 | `Option[A]` | `anyOf` `A`'s and `{"type": "null"}`; an `Option` of an `Option` is no more than nullable, since `null` is its only `None` |
 | `Vector[A]`, `List[A]` | `{"type": "array", "items": …}` |
 | A map | `{"type": "object", "additionalProperties": …}`, the values' schema; a key is any string |
@@ -442,7 +493,8 @@ A `BodyError`'s `status` and `response` give its status and that answer.
 `avin test` in this directory runs the package's tests, in `tests/`; `tests/readme.avin` holds this
 page's examples; `tests/tree.avin` holds decoding from and encoding to a `Json` value, each shape of
 type checked against its text; `tests/schema.avin` holds schemas, each rendered document compared
-whole, with `tests/other/` a second module whose types share names with the first.
+whole, with `tests/other/` a second module whose types share names with the first; `tests/values.avin`
+holds the standard library's value types.
 
 Decision: decoding from a tree is a `JsonReader` over the tree, not a second decoder, so a derived
 decoder has one path whatever the source; and the encoder to a tree is the one encoder writing to a
