@@ -17,8 +17,12 @@ data SchemaType
   IntType
   // A whole number within a `long`'s range.
   LongType
+  // A whole number of any size: a `BigInt`.
+  IntegerType
   RealType
   StringType
+  // A string in one of JSON Schema's formats, such as `date`, `date-time` or `uuid`.
+  FormatType(format: string)
   // `null`, or a value of `of`: an `Option`.
   NullableType(of: SchemaType)
   // An array of values of `items`: a `Vector` or a `List`.
@@ -181,8 +185,10 @@ private typeMembers(s: SchemaType) -> Vector[(string, Json)] = s match
       ("minimum", Json.num(long(-9223372036854775807) - 1)),
       ("maximum", Json.num(long(9223372036854775807)))
     )
+  IntegerType -> Vector(("type", Json.Str("integer")))
   RealType -> Vector(("type", Json.Str("number")))
   StringType -> Vector(("type", Json.Str("string")))
+  FormatType(format) -> Vector(("type", Json.Str("string")), ("format", Json.Str(format)))
   NullableType(of) -> Vector(("anyOf", Json.Arr(Vector(of.toJson(), Json.obj(("type", Json.Str("null")))))))
   ArrayType(items) -> Vector(("type", Json.Str("array")), ("items", items.toJson()))
   MapType(values) -> Vector(("type", Json.Str("object")), ("additionalProperties", values.toJson()))

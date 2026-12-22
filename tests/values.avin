@@ -1,0 +1,347 @@
+module tests
+
+// The standard library's value types: each written as its own text and read back, at the ends of its
+// range, from text in hand, from a stream a piece at a time and from a tree; and the text each refuses.
+import dev.avinlang.json
+import dev.avinlang.json.{Json, JsonDecoder, JsonEncoder, JsonError, JsonReader}
+import avin.math.Rational
+import avin.net.{IpAddress, Url}
+import avin.time.{
+  Date, DateTime, Instant, Period, Time, Zoned, date, dateTime, epochMicros, fixedZone, minutes, time, utc, zone
+}
+import avin.toml
+import avin.toml.{TomlDecoder, TomlEncoder}
+import avin.uuid.Uuid
+
+// `value` is written as `text`, and read back from it whole, a byte at a time and from its tree; and
+// so it is inside an `Option`, a `Vector` and a map.
+isText[A: JsonEncoder & JsonDecoder & Eq & Debug](value: A, text: string)
+  assertEq(json.encode(value), text)
+  assertEq(json.decode[A](text), Ok(value))
+  assertEq(inPieces[A](text, 1), Ok(value))
+  val tree = json.toTree(value)
+  assertEq(Ok(tree), json.parse(text))
+  assertEq(json.decode[A](tree), Ok(value))
+  assertEq(json.decode[Option[A]](text), Ok(Some(value)))
+  assertEq(json.decode[Option[A]]("null"), Ok(None))
+  assertEq(json.encode(Vector(value, value)), s"[$text,$text]")
+  assertEq(json.decode[Vector[A]](s"[$text, $text]"), Ok(Vector(value, value)))
+  assertEq(inPieces[Vector[A]](s"[$text, $text]", 1), Ok(Vector(value, value)))
+  val byName = TreeMap(("a", value))
+  assertEq(json.encode(byName), s"{\"a\":$text}")
+  assertEq(json.decode[TreeMap[string, A]](s"{\"a\":$text}").ok.get.get("a"), Some(value))
+
+// The error decoding `text` as an `A`, displayed.
+refusal[A: JsonDecoder](text: string) -> string = json.decode[A](text) match
+  Ok(_) -> "decoded"
+  Err(e) -> s"$e"
+
+@test("a date is its ISO 8601 text, from the least to the greatest")
+dates()
+  isText(date(2026, 12, 22), "\"2026-12-22\"")
+  isText(date(2024, 2, 29), "\"2024-02-29\"")
+  isText(date(0, 1, 1), "\"0000-01-01\"")
+  isText(date(-1, 12, 31), "\"-0001-12-31\"")
+  isText(date(9999, 12, 31), "\"9999-12-31\"")
+  isText(date(10000, 1, 1), "\"+10000-01-01\"")
+  isText(Date.Min, s"\"${Date.Min}\"")
+  isText(Date.Max, s"\"${Date.Max}\"")
+
+@test("a time of day is its ISO 8601 text, with a fraction where it has one")
+times()
+  isText(Time.Midnight, "\"00:00:00\"")
+  isText(time(9, 30), "\"09:30:00\"")
+  isText(time(23, 59, 59, 999999), "\"23:59:59.999999\"")
+  isText(time(1, 2, 3, 500000), "\"01:02:03.5\"")
+  assertEq(json.decode[Time]("\"09:30\""), Ok(time(9, 30)))
+
+@test("a date and time is its ISO 8601 text, with no zone")
+dateTimes()
+  isText(dateTime(date(2026, 12, 22), time(9, 30)), "\"2026-12-22T09:30:00\"")
+  isText(DateTime.Min, s"\"${DateTime.Min}\"")
+  isText(DateTime.Max, s"\"${DateTime.Max}\"")
+  assertEq(json.decode[DateTime]("\"2026-12-22 09:30\""), Ok(dateTime(date(2026, 12, 22), time(9, 30))))
+
+@test("an instant is written in UTC and read at any offset")
+instants()
+  isText(Instant.Epoch, "\"1970-01-01T00:00:00Z\"")
+  isText(epochMicros(-1), "\"1969-12-31T23:59:59.999999Z\"")
+  isText(Instant.Min, s"\"${Instant.Min}\"")
+  isText(Instant.Max, s"\"${Instant.Max}\"")
+  assertEq(
+    json.decode[Instant]("\"2026-12-22T09:30:00-05:00\""),
+    json.decode[Instant]("\"2026-12-22T14:30:00Z\"")
+  )
+
+@test("a zoned time is its reading and offset, and its zone's name where it is more than an offset")
+zonedTimes()
+  val at = json.decode[Instant]("\"2026-12-22T14:30:00Z\"").ok.get
+  isText(at.atZone(utc), "\"2026-12-22T14:30:00Z\"")
+  isText(at.atZone(fixedZone(minutes(330))), "\"2026-12-22T20:00:00+05:30\"")
+  isText(at.atZone(fixedZone(minutes(-1439))), "\"2026-12-21T14:31:00-23:59\"")
+  isText(at.atZone(zone("America/Toronto").ok.get), "\"2026-12-22T09:30:00-05:00[America/Toronto]\"")
+
+@test("the two readings of an hour the clocks repeat are told apart by their offsets")
+zonedFold()
+  val toronto = zone("America/Toronto").ok.get
+  val first = json.decode[Instant]("\"2026-11-01T05:30:00Z\"").ok.get
+  val second = json.decode[Instant]("\"2026-11-01T06:30:00Z\"").ok.get
+  isText(first.atZone(toronto), "\"2026-11-01T01:30:00-04:00[America/Toronto]\"")
+  isText(second.atZone(toronto), "\"2026-11-01T01:30:00-05:00[America/Toronto]\"")
+
+@test("a period is its ISO 8601 text, each part with its own sign")
+periods()
+  isText(Period(14, 3), "\"P1Y2M3D\"")
+  isText(Period.Zero, "\"P0D\"")
+  isText(Period(-14, 3), "\"P-1Y-2M3D\"")
+  isText(Period(12, 3), "\"P1Y3D\"")
+  isText(Period(int.MaxValue, int.MaxValue), s"\"${Period(int.MaxValue, int.MaxValue).toIsoString}\"")
+  isText(Period(int.MinValue, int.MinValue), s"\"${Period(int.MinValue, int.MinValue).toIsoString}\"")
+
+@test("a UUID is its text, written in lower case and read in either")
+uuids()
+  isText(Uuid(0, 0), "\"00000000-0000-0000-0000-000000000000\"")
+  isText(Uuid(-1, -1), "\"ffffffff-ffff-ffff-ffff-ffffffffffff\"")
+  val id = Uuid.parse("123e4567-e89b-12d3-a456-426614174000").get
+  isText(id, "\"123e4567-e89b-12d3-a456-426614174000\"")
+  assertEq(json.decode[Uuid]("\"123E4567-E89B-12D3-A456-426614174000\""), Ok(id))
+
+@test("a URL is its text")
+urls()
+  for text in [
+    "https://example.com/a%20b?q=1&r=%22#top",
+    "http://[::1]:8080/",
+    "mailto:a@b.example",
+    "file:///etc/hosts",
+    "http://h?",
+    "https://example.com/é"
+  ] do isText(Url(text), json.quote(text))
+  assertEq(json.encode(json.decode[Url]("\"HTTPS://Example.com:443/A\"").ok.get), "\"https://example.com/A\"")
+
+@test("an IP address is its text, of either version")
+addresses()
+  for text in ["127.0.0.1", "0.0.0.0", "255.255.255.255", "::", "::1", "2001:db8::ff", "::ffff:1.2.3.4"]
+    isText(IpAddress.parse(text).get, s"\"$text\"")
+
+@test("a BigInt is a number of every digit")
+bigInts()
+  isText(BigInt(0), "0")
+  isText(BigInt(long.MaxValue), "9223372036854775807")
+  isText(BigInt(long.MinValue), "-9223372036854775808")
+  assertEq(json.decode[BigInt]("3.0"), Ok(BigInt(3)))
+  assertEq(json.decode[BigInt]("12.5e1"), Ok(BigInt(125)))
+  assertEq(json.decode[BigInt]("1e30"), Ok(BigInt(10).pow(30)))
+  assertEq(json.decode[BigInt]("1E+2"), Ok(BigInt(100)))
+  assertEq(json.decode[BigInt]("-0"), Ok(BigInt(0)))
+
+// Whole numbers no `long` and no `real` holds, the last beyond a `real`'s range.
+hugeNumbers() -> Vector[BigInt] = [
+  BigInt("9223372036854775808"),
+  BigInt("-9223372036854775809"),
+  BigInt("123456789012345678901234567890"),
+  BigInt(10).pow(400) + BigInt(1)
+]
+
+@test("a BigInt beyond a long, and beyond a real, is read exactly, wherever it stands")
+hugeInts()
+  for n in hugeNumbers()
+    val text = json.encode(n)
+    assertEq(text, n.toString())
+    assertEq(json.decode[BigInt](text), Ok(n))
+    assertEq(inPieces[BigInt](text, 1), Ok(n))
+    assertEq(inPieces[BigInt](text, 7), Ok(n))
+    assertEq(json.decode[Option[BigInt]](text), Ok(Some(n)))
+    assertEq(json.decode[Vector[BigInt]](s"[$text, 1, $text]"), Ok(Vector(n, BigInt(1), n)))
+    assertEq(json.decode[Vector[Option[BigInt]]](s"[$text,null,$text]"), Ok(Vector(Some(n), None, Some(n))))
+    assertEq(json.decode[TreeMap[string, BigInt]](s"{\"a\":$text,\"b\":2}").ok.get.get("a"), Some(n))
+
+@test("a BigDecimal is a number of every digit, with the places it has")
+bigDecimals()
+  for text in ["0", "0.00", "1.50", "-19.99", "0.1", "3.14159265358979323846264338327950288", "100000000000000000000.5"]
+    val d = json.decode[BigDecimal](text).ok.get
+    assertEq(d.toString(), text)
+    assertEq(json.encode(d), text)
+    assertEq(inPieces[BigDecimal](text, 1).ok.get.toString(), text)
+    assertEq(json.decode[Vector[Option[BigDecimal]]](s"[$text]").ok.get(0).get.toString(), text)
+  assertEq(json.decode[BigDecimal]("1.5e-3").ok.get.toString(), "0.0015")
+  val huge = BigDecimal(BigInt(10).pow(400) + BigInt(1), 1)
+  assertEq(json.decode[BigDecimal](json.encode(huge)), Ok(huge))
+  val tiny = BigDecimal(BigInt(1), 12000)
+  assertEq(json.decode[BigDecimal](json.encode(tiny)), Ok(tiny))
+
+@test("a tree holds a big number as its text would read: a long, or the nearest real")
+bigNumbersInTrees()
+  isText(BigDecimal("0.1"), "0.1")
+  isText(BigDecimal("2.5"), "2.5")
+  for text in ["123456789012345678901234567890", "0.1234567890123456789", "1.50", "7", "3.0"]
+    val d = BigDecimal(text)
+    assertEq(Ok(json.toTree(d)), json.parse(json.encode(d)))
+  assertEq(json.toTree(BigInt(7)), Json.Long(7))
+  assertEq(json.toTree(BigInt("9223372036854775808")), Json.Real(9223372036854775808.0))
+  assertEq(json.decode[BigInt](Json.Real(1e30)), Ok(BigInt(10).pow(30)))
+  assertEq(json.decode[BigDecimal](Json.Real(0.1)), Ok(BigDecimal("0.1")))
+  assert(json.decode[BigDecimal](Json.Real(0.0 / 0.0)).isErr)
+
+@test("a rational is the string of its fraction in lowest terms, and reads a decimal too")
+rationals()
+  isText(Rational(1, 3), "\"1/3\"")
+  isText(Rational(-1, 3), "\"-1/3\"")
+  isText(Rational(2, 1), "\"2\"")
+  isText(Rational(BigInt(10).pow(40), BigInt(3)), s"\"${BigInt(10).pow(40)}/3\"")
+  assertEq(json.decode[Rational]("\"6/8\""), Ok(Rational(3, 4)))
+  assertEq(json.decode[Rational]("\"0.25\""), Ok(Rational(1, 4)))
+  assertEq(json.decode[Rational]("\"2.5e-3\""), Ok(Rational(1, 400)))
+
+data Task(name: string, due: Option[Date], id: Uuid, cost: BigDecimal = BigDecimal(0)) derives JsonEncoder, JsonDecoder
+
+val someId = "123e4567-e89b-12d3-a456-426614174000"
+
+@test("a derived type has fields of these types, absent and null ones as for any type")
+derivedFields()
+  val task = Task("a", Some(date(2026, 12, 22)), Uuid.parse(someId).get, BigDecimal("4.50"))
+  val text = s"{\"name\":\"a\",\"due\":\"2026-12-22\",\"id\":\"$someId\",\"cost\":4.50}"
+  assertEq(json.encode(task), text)
+  assertEq(json.decode[Task](text), Ok(task))
+  assertEq(inPieces[Task](text, 1), Ok(task))
+  assertEq(json.decode[Task](json.toTree(task)), Ok(task))
+  assertEq(
+    json.decode[Task](s"{\"name\":\"a\",\"id\":\"$someId\"}"),
+    Ok(Task("a", None, Uuid.parse(someId).get))
+  )
+  assertEq(refusal[Task]("{\"name\":\"a\",\"due\":null}"), "missing field \"id\" at line 1, column 23")
+
+@test("a field's error has its path, quotes the text and says why it is not one")
+derivedErrors()
+  assertEq(
+    refusal[Task]("{\"name\":\"a\",\n \"due\":\"2026-13-01\"}"),
+    "due: \"2026-13-01\" is not a date (month is out of range) at line 2, column 8"
+  )
+  assertEq(
+    refusal[Vector[Task]](s"[{\"name\":\"a\",\"id\":\"$someId\",\"cost\":\"4.50\"}]"),
+    "[0].cost: expected a number, found a string at line 1, column 64"
+  )
+  assertEq(
+    json.decode[Task](Json.obj(("name", Json.str("a")), ("due", Json.str("soon")))).err.get.toString(),
+    "due: \"soon\" is not a date (expected a year of four digits, or a sign and more at byte 0)"
+  )
+
+@test("text that is not a value of the type is refused, quoted, with the reason")
+refusedTexts()
+  val wrong = Buffer[string]()
+  for (actual, expected) in [
+    (refusal[Date]("\"2026-02-30\""), "\"2026-02-30\" is not a date (day is out of range)"),
+    (refusal[Date]("\"2026-12-22T00:00:00\""), "\"2026-12-22T00:00:00\" is not a date (expected the end at byte 10)"),
+    (refusal[Date]("20261222"), "expected a date, found a number"),
+    (refusal[Date]("null"), "expected a date, found null"),
+    (refusal[Time]("\"24:00\""), "\"24:00\" is not a time of day (hour is out of range)"),
+    (
+      refusal[DateTime]("\"2026-12-22\""),
+      "\"2026-12-22\" is not a date and time (expected 'T' or a space at byte 10)"
+    ),
+    (
+      refusal[Instant]("\"2026-12-22T09:30:00\""),
+      "\"2026-12-22T09:30:00\" is not an instant (expected an offset like Z, +05:30 or -0800 at byte 19)"
+    ),
+    (
+      refusal[Zoned]("\"2026-12-22T09:30:00-05:00[Mars/Base]\""),
+      "\"2026-12-22T09:30:00-05:00[Mars/Base]\" is not a time in a zone (no zone is named 'Mars/Base')"
+    ),
+    (
+      refusal[Zoned]("\"2026-12-22T09:30:00-04:00[America/Toronto]\""),
+      "\"2026-12-22T09:30:00-04:00[America/Toronto]\" is not a time in a zone (offset is out of range)"
+    ),
+    (refusal[Period]("\"1y\""), "\"1y\" is not a period (expected 'P' at byte 0)"),
+    (
+      refusal[Uuid]("\"123\""),
+      "\"123\" is not a UUID (expected 32 hexadecimal digits in groups of 8, 4, 4, 4 and 12 apart by hyphens)"
+    ),
+    (refusal[Url]("\"/a/b\""), "\"/a/b\" is not a URL (no scheme)"),
+    (refusal[Url]("\"http://a b\""), "\"http://a b\" is not a URL (character not allowed at index 8)"),
+    (
+      refusal[IpAddress]("\"1.2.3.256\""),
+      "\"1.2.3.256\" is not an IP address (expected an address like 192.168.0.1 or ::1)"
+    ),
+    (refusal[BigInt]("1.5"), "the number 1.5 is not a whole number"),
+    (refusal[BigInt]("\"15\""), "expected a number, found a string"),
+    (refusal[BigDecimal]("\"1.5\""), "expected a number, found a string"),
+    (refusal[Rational]("\"1/0\""), "\"1/0\" is not a fraction (expected a fraction like 1/3 or a decimal)"),
+    (refusal[Rational]("\"hello\""), "\"hello\" is not a fraction (expected a fraction like 1/3 or a decimal)"),
+    (refusal[Rational]("0.5"), "expected a fraction, found a number")
+  ]
+    if actual != s"$expected at line 1, column 1" then wrong.addOne(s"expected $expected, found $actual")
+  assertEq(wrong.toVector, Vector.empty[string]())
+
+@test("a number whose exponent would take a few characters to gigabytes is refused, and one at the limit read")
+exponents()
+  assertEq(json.decode[BigInt]("1e9999").ok.get, BigInt(10).pow(9999))
+  assertEq(json.decode[BigDecimal]("1e-9999").ok.get.scale, 9999)
+  for text in ["1e10000", "1e-10000", "1E+2000000000", "1e99999999999999999999"]
+    val why = s"the number $text cannot be read: its exponent is outside -9999 to 9999 at line 1, column 1"
+    assertEq(refusal[BigInt](text), why)
+    assertEq(refusal[BigDecimal](text), why)
+    assertEq(
+      refusal[Rational](s"\"$text\""),
+      s"\"$text\" is not a fraction (its exponent is outside -9999 to 9999) at line 1, column 1"
+    )
+
+@test("a number too large for a real stays an error to every other reader, naming its element")
+beyondReal()
+  assertEq(refusal[real]("1e400"), "the number 1e400 is too large for a real at line 1, column 1")
+  assertEq(refusal[Vector[real]]("[1.0,1e400]"), "[1]: the number 1e400 is too large for a real at line 1, column 6")
+  assertEq(refusal[Vector[int]]("[1e400]"), "[0]: the number 1e400 is too large for a real at line 1, column 2")
+  assertEq(refusal[Json]("[1e400]"), "the number 1e400 is too large for a real at line 1, column 2")
+  assertEq(refusal[Vector[Option[string]]]("[1e400]"), "[0]: the number 1e400 is too large for a real at line 1, column 2")
+  assertEq(refusal[Vector[BigInt]]("[1e400"), "unexpected end of the text in an array, where ',' or ']' was expected at line 1, column 7")
+
+@test("a failure to read the source inside a big number is that failure, not a shorter number")
+failedRead()
+  val r = JsonReader.fromReader(Failing(utf8(BigInt(10).pow(400).toString())), 512)
+  val message = r.readBigInt().err.get.message
+  assert(message.startsWith("the text could not be read"), message)
+
+@test("a date and a UUID are a map's keys")
+mapKeys()
+  val days = TreeMap((date(2026, 12, 23), 2), (date(2026, 12, 22), 1))
+  val text = "{\"2026-12-22\":1,\"2026-12-23\":2}"
+  assertEq(json.encode(days), text)
+  assertEq(json.decode[TreeMap[Date, int]](text), Ok(days))
+  val byId = TreeMap((Uuid.parse(someId).get, true))
+  assertEq(json.encode(byId), s"{\"$someId\":true}")
+  assertEq(json.decode[TreeMap[Uuid, bool]](s"{\"$someId\":true}"), Ok(byId))
+  assertEq(
+    refusal[TreeMap[Date, int]]("{\"soon\":1}"),
+    "soon: the key \"soon\" is not a key of this map's type at line 1, column 2"
+  )
+  assert(json.decode[TreeMap[Uuid, int]]("{\"1\":1}").isErr)
+
+// The schema of a type, written and read, as text.
+schemaOf[A: JsonEncoder & JsonDecoder]() -> string
+  val written = json.encoderSchema[A]().root.toJson().render
+  assertEq(json.decoderSchema[A]().root.toJson().render, written)
+  written
+
+@test("a type's schema names the format JSON Schema has for its text, and is any string where none fits")
+schemas()
+  assertEq(schemaOf[Date](), "{\"type\":\"string\",\"format\":\"date\"}")
+  assertEq(schemaOf[Instant](), "{\"type\":\"string\",\"format\":\"date-time\"}")
+  assertEq(schemaOf[Uuid](), "{\"type\":\"string\",\"format\":\"uuid\"}")
+  assertEq(schemaOf[Url](), "{\"type\":\"string\",\"format\":\"iri\"}")
+  for text in [
+    schemaOf[Time](),
+    schemaOf[DateTime](),
+    schemaOf[Zoned](),
+    schemaOf[Period](),
+    schemaOf[IpAddress](),
+    schemaOf[Rational]()
+  ] do assertEq(text, "{\"type\":\"string\"}")
+  assertEq(schemaOf[BigInt](), "{\"type\":\"integer\"}")
+  assertEq(schemaOf[BigDecimal](), "{\"type\":\"number\"}")
+  assertEq(schemaOf[Option[Date]](), "{\"anyOf\":[{\"type\":\"string\",\"format\":\"date\"},{\"type\":\"null\"}]}")
+
+data Visit(day: Date, later: Option[Date]) derives JsonEncoder, JsonDecoder, TomlEncoder, TomlDecoder
+
+@test("a type of these is JSON's and another format's at once")
+twoFormats()
+  val both = Visit(date(2026, 12, 22), None)
+  assertEq(json.decode[Visit](json.encode(both)), Ok(both))
+  assertEq(toml.decode[Visit](toml.encode(both).ok.get), Ok(both))

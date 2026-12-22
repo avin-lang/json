@@ -116,6 +116,9 @@ class JsonReader(
   private var peeked: Option[Result[JsonEvent, JsonError]] = None
   private var failure: Option[JsonError] = None
   private var readFailure: Option[JsonError] = None
+  // Whether `failure` is only that a number is too large for a `real`: its text is whole, in
+  // `scratch`, and reading goes on from there once `numberText` has taken it.
+  private var beyondReal = false
   // The bytes of a token that runs past the end of `chunk`, or holds an escape.
   private val scratch = Buffer[byte]()
   // The string `scanText` read last: bytes `textStart` to `textEnd` of `textChunk` where `textWhole`,
@@ -157,12 +160,14 @@ class JsonReader(
     e -> Err(expected("an array", e))
 
   // Whether the array has another element, which the caller then reads; at its end, moves past it.
-  nextElement() -> Result[bool, JsonError] = peek()? match
-    EndArray ->
+  nextElement() -> Result[bool, JsonError] = peek() match
+    Ok(EndArray) ->
       next()?
       Ok(false)
-    EndOfText | EndObject | MemberName(_) -> Err(expected("an element or the end of an array", next()?))
-    _ -> Ok(true)
+    Ok(EndOfText | EndObject | MemberName(_)) -> Err(expected("an element or the end of an array", next()?))
+    Ok(_) -> Ok(true)
+    // A number no `real` holds is an element, which `readBigInt` and `readBigDecimal` read.
+    Err(e) -> if beyondReal then Ok(true) else Err(e)
 
   // Moves into an object, which must be the next value.
   beginObject() -> Result[unit, JsonError] = next()? match
@@ -264,6 +269,40 @@ class JsonReader(
     RealValue(x) -> Ok(x)
     e -> Err(expected("a number", e))
 
+  // The next value as a whole number of any size, read from its digits; one written with a fraction or
+  // an exponent, as `3.0` or `1e3`, is read where it is whole, as `readLong` reads one.
+  readBigInt() -> Result[BigInt, JsonError]
+    val text = numberText()?
+    if BigInt.parse(text) is Some(n) then return Ok(n)
+    val n = decimalOf(text)?
+    val whole = n.toBigInt
+    if BigDecimal(whole) == n then Ok(whole) else Err(error(s"the number $text is not a whole number"))
+
+  // The next value as a decimal of any size, read from its digits, with the places they have: `1.50`
+  // has two.
+  readBigDecimal() -> Result[BigDecimal, JsonError] = decimalOf(numberText()?)
+
+  private decimalOf(text: string) -> Result[BigDecimal, JsonError]
+    if exponentTooFar(text) then return Err(error(s"the number $text cannot be read: $farExponent"))
+    BigDecimal.parse(text).okOr(error(s"the number $text is not finite"))
+
+  // The text of the number that is the next value, one no `real` holds included, moving past it. A
+  // number of a tree is the text it renders as.
+  private numberText() -> Result[string, JsonError]
+    val found = peek() match
+      Ok(e) -> e
+      Err(e) ->
+        if not beyondReal then return Err(e)
+        beyondReal = false
+        failure = None
+        LongValue(0)
+    val text = found match
+      LongValue(n) -> if tree.isDefined then n.toString() else string.fromUtf8Lossy(scratch.toArray())
+      RealValue(x) -> if tree.isDefined then s"${Real(x)}" else string.fromUtf8Lossy(scratch.toArray())
+      _ -> return Err(expected("a number", next()?))
+    peeked = None
+    Ok(text)
+
   // Whether the next value is `null`, moving past it when it is. Anything else, the end of an array
   // or object and a fault in the text included, is left for the next call.
   takeNull() -> bool
@@ -328,6 +367,7 @@ class JsonReader(
     if failure is Some(e) then return Err(e)
     val r = if tree is Some(root) then advanceTree(root) else advance()
     if readFailure is Some(e)
+      beyondReal = false
       failure = Some(e)
       return Err(e)
     if r is Err(e) then failure = Some(e)
@@ -537,6 +577,7 @@ class JsonReader(
       if acc != least then return Ok(LongValue(-acc))
     val digits = string.fromUtf8Lossy(scratch.toArray())
     if digits.toRealOption is Some(x) then return Ok(RealValue(x))
+    beyondReal = true
     Err(JsonError(s"the number $digits is too large for a real", startLine, startColumn, startOffset))
 
   private isDigit(b: int) -> bool = int('0') <= b <= int('9')

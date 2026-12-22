@@ -1,0 +1,201 @@
+module dev.avinlang.json
+
+// The encoders and decoders of the standard library's value types. A program can write none of these
+// itself, since a conformance lives in the module of its trait or of its type. Each type is written as
+// its own text and read by its own parser, so whatever text the type reads is accepted: a string, but
+// for `BigInt` and `BigDecimal`, which are numbers.
+
+import avin.math.Rational
+import avin.net.{IpAddress, Url}
+import avin.time.{
+  Date, DateTime, Instant, Period, Time, TimeParseError, Zoned, parseDate, parseDateTime, parsePeriod, parseTime,
+  parseTimestamp, parseZoned
+}
+import avin.uuid.Uuid
+
+// The value `read` makes of the string that is the next value. `read` answers why a text is not
+// `what`, which the error gives after quoting the text.
+private readText[A](r: JsonReader, what: string, read: (string) -> Result[A, string]) -> Result[A, JsonError] =
+  r.next()? match
+    StringValue(s) -> read(s).mapErr(why -> r.error(s"\"$s\" is not $what ($why)"))
+    e -> Err(r.expected(what, e))
+
+// What is wrong with a date's or a time's text, without the text, which `readText` quotes.
+private reason(e: TimeParseError) -> string = e match
+  TimeParseError.BadShape(_, at, expected) -> s"expected $expected at byte $at"
+  TimeParseError.OutOfRange(_, field) -> s"$field is out of range"
+  TimeParseError.Trailing(_, at) -> s"expected the end at byte $at"
+  TimeParseError.UnknownZone(_, name) -> s"no zone is named '$name'"
+
+// A date is `2026-12-22`, with a sign and more digits for a year outside 0 to 9999.
+impl JsonEncoder for Date
+  static jsonEncoderSchema(defs: SchemaDefs) -> SchemaType = FormatType("date")
+  encode(out: JsonWriter) = out.string(self.toString())
+
+impl JsonDecoder for Date
+  static jsonDecoderSchema(defs: SchemaDefs) -> SchemaType = FormatType("date")
+  static decode(r: JsonReader) -> Result[Date, JsonError] = readText(r, "a date", s -> parseDate(s).mapErr(reason))
+
+impl JsonMapKey for Date
+  jsonKey() -> string = self.toString()
+  static fromJsonKey(key: string) -> Option[Date] = parseDate(key).ok
+
+// A time of day is `09:30:00`, with a fraction where it has one. JSON Schema's `time` format wants an
+// offset from UTC, which a `Time` has not, so its schema is any string; so it is for a `DateTime`.
+impl JsonEncoder for Time
+  static jsonEncoderSchema(defs: SchemaDefs) -> SchemaType = StringType
+  encode(out: JsonWriter) = out.string(self.toString())
+
+impl JsonDecoder for Time
+  static jsonDecoderSchema(defs: SchemaDefs) -> SchemaType = StringType
+  static decode(r: JsonReader) -> Result[Time, JsonError] = readText(
+    r,
+    "a time of day",
+    s -> parseTime(s).mapErr(reason)
+  )
+
+// A date and a time with no zone, `2026-12-22T09:30:00`.
+impl JsonEncoder for DateTime
+  static jsonEncoderSchema(defs: SchemaDefs) -> SchemaType = StringType
+  encode(out: JsonWriter) = out.string(self.toString())
+
+impl JsonDecoder for DateTime
+  static jsonDecoderSchema(defs: SchemaDefs) -> SchemaType = StringType
+  static decode(r: JsonReader) -> Result[DateTime, JsonError] = readText(
+    r,
+    "a date and time",
+    s -> parseDateTime(s).mapErr(reason)
+  )
+
+// An instant is written in UTC, `2026-12-22T14:30:00Z`, and read at any offset.
+impl JsonEncoder for Instant
+  static jsonEncoderSchema(defs: SchemaDefs) -> SchemaType = FormatType("date-time")
+  encode(out: JsonWriter) = out.string(self.toString())
+
+impl JsonDecoder for Instant
+  static jsonDecoderSchema(defs: SchemaDefs) -> SchemaType = FormatType("date-time")
+  static decode(r: JsonReader) -> Result[Instant, JsonError] = readText(
+    r,
+    "an instant",
+    s -> parseTimestamp(s).mapErr(reason)
+  )
+
+// A reading in a zone is its date, time and offset, and the zone's name in brackets where the zone is
+// more than an offset: `2026-12-22T09:30:00-05:00[America/Toronto]`. The brackets are no part of JSON
+// Schema's `date-time`, so its schema is any string.
+impl JsonEncoder for Zoned
+  static jsonEncoderSchema(defs: SchemaDefs) -> SchemaType = StringType
+  encode(out: JsonWriter) = out.string(self.toString())
+
+impl JsonDecoder for Zoned
+  static jsonDecoderSchema(defs: SchemaDefs) -> SchemaType = StringType
+  static decode(r: JsonReader) -> Result[Zoned, JsonError] = readText(
+    r,
+    "a time in a zone",
+    s -> parseZoned(s).mapErr(reason)
+  )
+
+// A period is its ISO 8601 form, `P1Y2M3D`. Its schema is any string, since JSON Schema's `duration`
+// has no negative part and no days straight after years, both of which a period may have.
+impl JsonEncoder for Period
+  static jsonEncoderSchema(defs: SchemaDefs) -> SchemaType = StringType
+  encode(out: JsonWriter) = out.string(toIsoString)
+
+impl JsonDecoder for Period
+  static jsonDecoderSchema(defs: SchemaDefs) -> SchemaType = StringType
+  static decode(r: JsonReader) -> Result[Period, JsonError] = readText(
+    r,
+    "a period",
+    s -> parsePeriod(s).mapErr(reason)
+  )
+
+// A UUID is its 36 characters, written in lower case and read in either.
+impl JsonEncoder for Uuid
+  static jsonEncoderSchema(defs: SchemaDefs) -> SchemaType = FormatType("uuid")
+  encode(out: JsonWriter) = out.string(self.toString())
+
+impl JsonDecoder for Uuid
+  static jsonDecoderSchema(defs: SchemaDefs) -> SchemaType = FormatType("uuid")
+  static decode(r: JsonReader) -> Result[Uuid, JsonError] = readText(
+    r,
+    "a UUID",
+    s -> Uuid.parse(s).okOr("expected 32 hexadecimal digits in groups of 8, 4, 4, 4 and 12 apart by hyphens")
+  )
+
+impl JsonMapKey for Uuid
+  jsonKey() -> string = self.toString()
+  static fromJsonKey(key: string) -> Option[Uuid] = Uuid.parse(key)
+
+// An absolute URL. It may hold characters beyond ASCII, which JSON Schema's `uri` may not, so what is
+// written and read is an `iri`.
+impl JsonEncoder for Url
+  static jsonEncoderSchema(defs: SchemaDefs) -> SchemaType = FormatType("iri")
+  encode(out: JsonWriter) = out.string(self.toString())
+
+impl JsonDecoder for Url
+  static jsonDecoderSchema(defs: SchemaDefs) -> SchemaType = FormatType("iri")
+  static decode(r: JsonReader) -> Result[Url, JsonError] = readText(
+    r,
+    "a URL",
+    s -> Url.parse(s).mapErr(e -> e.message)
+  )
+
+// An IP address of either version, which no one format of JSON Schema names.
+impl JsonEncoder for IpAddress
+  static jsonEncoderSchema(defs: SchemaDefs) -> SchemaType = StringType
+  encode(out: JsonWriter) = out.string(self.toString())
+
+impl JsonDecoder for IpAddress
+  static jsonDecoderSchema(defs: SchemaDefs) -> SchemaType = StringType
+  static decode(r: JsonReader) -> Result[IpAddress, JsonError] = readText(
+    r,
+    "an IP address",
+    s -> IpAddress.parse(s).okOr("expected an address like 192.168.0.1 or ::1")
+  )
+
+// A `BigInt` and a `BigDecimal` are numbers, every digit written and every digit read, a decimal with
+// the places it has: `1.50` is not `1.5`.
+impl JsonEncoder for BigInt
+  static jsonEncoderSchema(defs: SchemaDefs) -> SchemaType = IntegerType
+  encode(out: JsonWriter) = out.bigInt(self)
+
+impl JsonDecoder for BigInt
+  static jsonDecoderSchema(defs: SchemaDefs) -> SchemaType = IntegerType
+  static decode(r: JsonReader) -> Result[BigInt, JsonError] = r.readBigInt()
+
+impl JsonEncoder for BigDecimal
+  static jsonEncoderSchema(defs: SchemaDefs) -> SchemaType = RealType
+  encode(out: JsonWriter) = out.bigDecimal(self)
+
+impl JsonDecoder for BigDecimal
+  static jsonDecoderSchema(defs: SchemaDefs) -> SchemaType = RealType
+  static decode(r: JsonReader) -> Result[BigDecimal, JsonError] = r.readBigDecimal()
+
+// A fraction is the string `1/3`, or `2` where it is whole; a decimal such as `0.25` is read too.
+impl JsonEncoder for Rational
+  static jsonEncoderSchema(defs: SchemaDefs) -> SchemaType = StringType
+  encode(out: JsonWriter) = out.string(self.toString())
+
+impl JsonDecoder for Rational
+  static jsonDecoderSchema(defs: SchemaDefs) -> SchemaType = StringType
+  static decode(r: JsonReader) -> Result[Rational, JsonError] = readText(r, "a fraction", rationalOf)
+
+private rationalOf(text: string) -> Result[Rational, string] =
+  if exponentTooFar(text) then Err(farExponent)
+  else Rational.parse(text).okOr("expected a fraction like 1/3 or a decimal")
+
+// The furthest exponent read into a number of any size. Such a number is held as all its digits, so
+// without a limit a few characters of input, `1e2000000000`, would ask for gigabytes.
+private val MaxExponent = 9999
+private val farExponent: string = s"its exponent is outside -$MaxExponent to $MaxExponent"
+
+// Whether `text` ends in an exponent beyond `MaxExponent`; text that is no number does not.
+private exponentTooFar(text: string) -> bool
+  val e = text.indexOf("e").max(text.indexOf("E"))
+  if e < 0 then return false
+  val rest = text.sliceFrom(e + 1)
+  val digits = if rest.startsWith("+") or rest.startsWith("-") then rest.sliceFrom(1) else rest
+  if digits.isEmpty or not digits.forall(c -> '0' <= c <= '9') then return false
+  digits.toIntOption match
+    Some(n) -> n > MaxExponent
+    None -> true

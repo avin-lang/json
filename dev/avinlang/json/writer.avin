@@ -118,6 +118,29 @@ class JsonWriter(out: Writer, val omitNone: bool = false, private val building: 
     writeReal(out, x)
     after()
 
+  // Every digit of a whole number of any size. A tree holds what the digits read as: a `Long` where
+  // one fits, and otherwise the nearest `Real`.
+  bigInt(n: BigInt) = digits(n.toString())
+
+  // Every digit of a decimal, with the places it has and no exponent; in a tree, as `bigInt` says.
+  bigDecimal(n: BigDecimal) = digits(n.toString())
+
+  // The number `text` writes. One too large for a `real` traps where a tree is being built, since a
+  // tree has nothing to hold it.
+  private digits(text: string)
+    if building
+      put(
+        text.toLongOption match
+          Some(n) -> Long(n)
+          None -> text.toRealOption match
+            Some(x) -> Real(x)
+            None -> fail(s"the number $text is too large for a real, as a Json value holds it")
+      )
+      return
+    before()
+    out.write(text)
+    after()
+
   bool(b: bool)
     if building
       put(Bool(b))
