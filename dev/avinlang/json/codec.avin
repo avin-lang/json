@@ -233,7 +233,7 @@ impl[A: JsonEncoder] JsonEncoder for Option[A]
   encode(out: JsonWriter) = self match
     Some(a) -> a.encode(out)
     None -> out.writeNull()
-  override isJsonNone() -> bool = self is None
+  isJsonNone() -> bool = self is None
 
 impl[A: JsonDecoder] JsonDecoder for Option[A]
   static jsonDecoderSchema(defs: SchemaDefs) -> SchemaType = nullable(A.jsonDecoderSchema(defs))
