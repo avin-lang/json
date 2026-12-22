@@ -198,7 +198,7 @@ timed(label: string, rounds: int, body: () -> int)
   println(s"$label: best ${sorted(0)} ms, median ${sorted(rounds / 2)} ms (check $check)")
 
 main(args: Vector[string])
-  val rounds = if args.isEmpty then 15 else args(0).toInt()
+  val rounds = if args.isEmpty then 15 else args(0).toInt
   val customers = json.encode(Vector.tabulate(10000, customer))
   val wides = json.encode(Vector.tabulate(2000, wide))
   println(s"customers: ${customers.byteLength} bytes, wide: ${wides.byteLength} bytes")

@@ -536,7 +536,7 @@ class JsonReader(
       if negative then return Ok(LongValue(acc))
       if acc != least then return Ok(LongValue(-acc))
     val digits = string.fromUtf8Lossy(scratch.toArray())
-    if digits.toRealOption() is Some(x) then return Ok(RealValue(x))
+    if digits.toRealOption is Some(x) then return Ok(RealValue(x))
     Err(JsonError(s"the number $digits is too large for a real", startLine, startColumn, startOffset))
 
   private isDigit(b: int) -> bool = int('0') <= b <= int('9')

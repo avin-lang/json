@@ -326,7 +326,7 @@ private class TextReader(text: string, maxDepth: int)
     if whole and fits
       if negative then return Ok(Long(acc))
       if acc != least then return Ok(Long(-acc))
-    if text.slice(start, at).toRealOption() is Some(x) then return Ok(Real(x))
+    if text.slice(start, at).toRealOption is Some(x) then return Ok(Real(x))
     val end = at
     at = start
     Err(fault(s"the number ${text.slice(start, end)} is too large for a real"))

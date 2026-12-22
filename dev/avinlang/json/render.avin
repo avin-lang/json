@@ -111,7 +111,7 @@ private writeReal(out: Writer, x: real)
   // part moves the point that many places.
   val mark = signless.indexOf('e')
   val body = if mark < 0 then signless else signless.slice(0, mark)
-  val shift = if mark < 0 then 0 else signless.slice(mark + 1, signless.byteLength).toIntOption().get
+  val shift = if mark < 0 then 0 else signless.slice(mark + 1, signless.byteLength).toIntOption.get
   // The digits without the point and the leading zeros, and where the point falls among them.
   val point = body.indexOf('.')
   val whole = if point < 0 then body else body.slice(0, point)

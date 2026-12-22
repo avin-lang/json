@@ -284,11 +284,11 @@ impl JsonMapKey for string
 
 impl JsonMapKey for int
   jsonKey() -> string = s"$self"
-  static fromJsonKey(key: string) -> Option[int] = key.toIntOption()
+  static fromJsonKey(key: string) -> Option[int] = key.toIntOption
 
 impl JsonMapKey for long
   jsonKey() -> string = s"$self"
-  static fromJsonKey(key: string) -> Option[long] = key.toLongOption()
+  static fromJsonKey(key: string) -> Option[long] = key.toLongOption
 
 // A map, a `Map`, a `HashMap` or a `TreeMap`, whose keys are a `JsonMapKey`, is an object of its
 // entries in the map's own order; a key written twice in the input keeps its last value. A value

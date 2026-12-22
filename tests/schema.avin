@@ -92,7 +92,7 @@ impl JsonEncoder for Stamp
 
 impl JsonDecoder for Stamp
   static decode(r: JsonReader) -> Result[Stamp, JsonError] = r.readString().map(
-    t -> Stamp(t.toLongOption().getOrElse(0))
+    t -> Stamp(t.toLongOption.getOrElse(0))
   )
 
 impl Missable for Stamp
