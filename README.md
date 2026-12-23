@@ -302,8 +302,26 @@ main()
   writes it otherwise; **`json.encode(value, omitNone = true)`** does so for every field of every
   object written, as if each were marked. A `None` that is not a field, an array's element or the
   whole value, is still `null`. Since a field absent from the input is `None`, or its default where
-  it has one, what is written reads back. An `Option[Option[A]]` field's `Some(None)` is written
-  `null`, and reads back as `None`.
+  it has one, what is written reads back wherever that default is `None`.
+- **A field of an `Option[Option[A]]` tells an absent key from `null`**: absent it is `None`, or its
+  default where it has one, `null` it is `Some(None)`, and a value `v` is `Some(Some(v))`, so it is
+  the type of a patch's field. It is written the same way: `None` is left out, marked
+  `@JsonOmitNone` or not, and `Some(None)` is `null`.
+
+  ```avin
+  data TaskPatch(title: Option[Option[string]], due: Option[Option[int]]) derives JsonEncoder, JsonDecoder
+
+  json.decode[TaskPatch]("{\"due\": null}")        // Ok(TaskPatch(None, Some(None))): clear `due`
+  json.encode(TaskPatch(Some(Some("tea")), None))  // {"title":"tea"}
+  ```
+
+  The outer `Option` says whether the key was there, and the rest reads as it would anywhere, so in
+  an `Option[Option[Option[A]]]` field too `null` is `Some(None)`. A generic type's field follows its
+  instance: `x: Option[T]` is such a field where `T` is an `Option`.
+- **Outside a field nothing can be absent**, so an `Option[Option[A]]` that is an array's element, a
+  map's value or the whole document has only `null` to read: it is `None`, the outermost, as for any
+  `Option`. `None` and `Some(None)` are both written `null` there, and `Some(None)` reads back as
+  `None`.
 - **`json.decode[A](bytes: Array[byte], maxDepth)`** reads UTF-8 text given as bytes, bytes that are
   not UTF-8 an error at the first of them.
 - A type deriving them where a field's type lacks them is an error at the `derives` entry naming the
@@ -335,6 +353,7 @@ main()
 | `Instant` | `"2026-12-22T14:30:00Z"`, in UTC; read at any offset | A string, `"format": "date-time"` |
 | `Zoned` | `"2026-12-22T09:30:00-05:00[America/Toronto]"`, without the brackets where the zone is only an offset | A string |
 | `Period` | `"P1Y2M3D"`, as `toIsoString` writes it | A string |
+| `Duration` | `"PT1H30M"`, `"-PT1.5S"`, as `toIsoString` writes it; `"P1DT2H"` is read too | A string |
 | `Uuid` | `"123e4567-e89b-12d3-a456-426614174000"`, read in either case | A string, `"format": "uuid"` |
 | `Url` | `"https://example.com/a?q=1"` | A string, `"format": "iri"` |
 | `IpAddress` | `"192.168.0.1"`, `"::1"` | A string |
@@ -355,8 +374,7 @@ main()
   `BigDecimal` what `parse` would: a `Long`, or the nearest `Real`. One too large for a `real` traps
   there, as its text is an error to `parse`.
 - A schema names a format only where every text of the type is in it, but for a year outside 0 to 9999:
-  JSON Schema's `time` and `date-time` want an offset, and its `duration` has no negative parts.
-- A `Duration` has neither encoder nor decoder, since the standard library does not read one from text.
+  JSON Schema's `time` and `date-time` want an offset, and its `duration` has no sign and no fraction.
 
 ## From and to a `Json` value
 
@@ -410,7 +428,7 @@ json.decoderSchema[Guest]().toJson()  // wrapped here:
 | `bool`, `real`, `string` | `{"type": "boolean"}`, `{"type": "number"}`, `{"type": "string"}` |
 | `int`, `long` | `{"type": "integer"}` with the type's `minimum` and `maximum`, so the two differ |
 | A value type of the standard library | [As listed with it](#the-standard-librarys-value-types): an `IntegerType`, a `RealType`, a `StringType` or a `FormatType(format)` |
-| `Option[A]` | `anyOf` `A`'s and `{"type": "null"}`; an `Option` of an `Option` is no more than nullable, since `null` is its only `None` |
+| `Option[A]` | `anyOf` `A`'s and `{"type": "null"}`; an `Option` of an `Option` is no more than nullable, and a field of one is not required, written or read |
 | `Vector[A]`, `List[A]` | `{"type": "array", "items": …}` |
 | A map | `{"type": "object", "additionalProperties": …}`, the values' schema; a key is any string |
 | `Json`, and a hand-written impl that does not give one | `{}`, any value |
@@ -427,11 +445,11 @@ The choices behind it:
   In a `$ref` the name is a JSON pointer token, percent-encoded where a URI fragment may not hold a
   byte, so `app.Box[int]` is `#/$defs/app.Box%5Bint%5D`.
 - **The encoder's schema and the decoder's are two schemas**, since what is written and what is read
-  differ. Written, every field is required but a `@JsonOmitNone` field that may be `None`, and with
-  `omitNone` every field that may be `None`; an object has no members but its fields
-  (`"additionalProperties": false`). Read, a field is required unless it has a default or its type
-  answers `whenMissing` (an `Option` does); an object is open, since the decoder skips a key no field
-  has. A `@JsonOmit` field is in neither.
+  differ. Written, every field is required but a `@JsonOmitNone` field that may be `None`, a field of
+  an `Option` of an `Option`, and with `omitNone` every field that may be `None`; an object has no
+  members but its fields (`"additionalProperties": false`). Read, a field is required unless
+  it has a default or its type answers `whenMissing` (an `Option` does); an object is open, since the
+  decoder skips a key no field has. A `@JsonOmit` field is in neither.
 - **A type of several variants is a `oneOf`** of one object per variant with fields, its tag
   `{"const": "<variant>"}` and required. The variants without fields are one object together, the tag
   `{"enum": [...]}` of their names, placed where the first of them is; a type whose variants all lack

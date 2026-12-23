@@ -75,7 +75,7 @@ impl SchemaDefs
   schema(root: SchemaType, closed: bool) -> JsonSchema = JsonSchema(root, defs.toVector, closed)
 
 // The schema of what `A`'s encoder writes. With `omitNone`, as `encode`'s, a field that may be `None`
-// is not required.
+// is not required; nor, with it or without, is a field of an `Option` of an `Option`.
 encoderSchema[A: JsonEncoder](omitNone: bool = false) -> JsonSchema
   val defs = SchemaDefs(omitNone)
   val root = A.jsonEncoderSchema(defs)
@@ -87,7 +87,8 @@ decoderSchema[A: JsonDecoder]() -> JsonSchema
   val root = A.jsonDecoderSchema(defs)
   defs.schema(root, false)
 
-// `null` or `of`; an `Option` of an `Option` is no more than nullable, as `null` is its only `None`.
+// `null` or `of`; an `Option` of an `Option` is no more than nullable, as `null` is all either writes
+// for a `None`. That a field of one may be left out is the field's `required`.
 private nullable(of: SchemaType) -> SchemaType = of match
   NullableType(_) -> of
   _ -> NullableType(of)
@@ -130,7 +131,8 @@ impl EncoderSchema
   field[F: JsonEncoder](f: FieldShape) -> EncoderSchema
     if not f.has(JsonOmit)
       val s = F.jsonEncoderSchema(defs)
-      build.field(keyOf(f), s, not ((defs.omitNone or f.has(JsonOmitNone)) and mayBeNone(s)))
+      val omits = defs.omitNone or F.jsonLeavesOutNone() or f.has(JsonOmitNone)
+      build.field(keyOf(f), s, not (omits and mayBeNone(s)))
     self
 
 // Walks a type for its decoder's definition: a field is required unless it has a default or its type
@@ -164,7 +166,7 @@ impl JsonSchema
     members.addOne(("$schema", Json.Str(SchemaDialect)))
     for m in typeMembers(root) do members.addOne(m)
     if defs.length > 0
-      members.addOne(("$defs", Json.Obj(defs.map(d -> (d.name, defJson(d, closed))))))
+      members.addOne((s"$$defs", Json.Obj(defs.map(d -> (d.name, defJson(d, closed))))))
     Json.Obj(members.toVector)
 
 impl SchemaType

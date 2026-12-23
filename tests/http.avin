@@ -58,11 +58,14 @@ decodes()
   assertEq(postBytes(jsonResponse(200, todo, omitNone = true).body).decodeJson[NewTodo](), Ok(todo))
   assertEq(post("  [1, 2] ").decodeJson[Vector[int]](), Ok([1, 2]))
 
-@test("nested Options and an Option of an Option decode from a body: missing and null are None")
+@test("a patch's Option of an Option tells a missing field from null, and is answered as it was sent")
 bodyOptions()
-  assertEq(post("{}").decodeJson[TodoPatch](), Ok(TodoPatch(None)))
-  assertEq(post("{\"title\":null}").decodeJson[TodoPatch](), Ok(TodoPatch(None)))
-  assertEq(post("{\"title\":\"t\"}").decodeJson[TodoPatch](), Ok(TodoPatch(Some(Some("t")))))
+  val sent = [("{}", None), ("{\"title\":null}", Some(None)), ("{\"title\":\"t\"}", Some(Some("t")))]
+  for (body, title) in sent
+    assertEq(post(body).decodeJson[TodoPatch](), Ok(TodoPatch(title)))
+    assertEq(postBytes(body.utf8).jsonBody[TodoPatch]().ok, Some(TodoPatch(title)))
+    assertEq(jsonResponse(200, TodoPatch(title)).text, body)
+    assertEq(jsonResponse(200, TodoPatch(title), omitNone = true).text, body)
   assertEq(post("{\"title\":\"x\",\"home\":null}").decodeJson[NewTodo](), Ok(NewTodo("x")))
 
 @test("the content type is JSON's with parameters, in any case, or application/…+json")

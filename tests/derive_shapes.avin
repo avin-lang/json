@@ -156,15 +156,15 @@ topLevel()
   roundTrip([Some(1), None], "[1,null]")
   roundTrip(Vector.empty[int](), "[]")
 
-@test("an Option is null for None; an absent Option field is None; Some(None) writes null and reads as None")
+@test("an Option is null for None; an absent Option field is None; an Option of an Option's Some(None) is null")
 options()
   roundTrip(
     Optional(Some(1), Some(Some(2)), Some(Address("s", "c"))),
     "{\"a\":1,\"b\":2,\"c\":{\"street\":\"s\",\"city\":\"c\"}}"
   )
-  roundTrip(Optional(None, None, None), "{\"a\":null,\"b\":null,\"c\":null}")
+  roundTrip(Optional(None, None, None), "{\"a\":null,\"c\":null}")
   assertEq(json.decode[Optional]("{}"), Ok(Optional(None, None, None)))
-  assertEq(json.encode(Optional(None, Some(None), None)), "{\"a\":null,\"b\":null,\"c\":null}")
+  roundTrip(Optional(None, Some(None), None), "{\"a\":null,\"b\":null,\"c\":null}")
 
 @test("vectors and lists are arrays, empty, of one and of many, nested and of a sum type")
 lists()

@@ -203,7 +203,7 @@ collectionSchemas()
             "sorted": {"type": "object", "additionalProperties": {"type": "array", "items": {"type": "string"}}},
             "deep": {"anyOf": [{"type": "integer", "minimum": -2147483648, "maximum": 2147483647}, {"type": "null"}]}
           },
-          "required": ["grid", "index", "counts", "sorted", "deep"],
+          "required": ["grid", "index", "counts", "sorted"],
           "additionalProperties": false
         }
       }

@@ -282,9 +282,12 @@ class JsonReader(
   // has two.
   readBigDecimal() -> Result[BigDecimal, JsonError] = decimalOf(numberText()?)
 
-  private decimalOf(text: string) -> Result[BigDecimal, JsonError]
-    if exponentTooFar(text) then return Err(error(s"the number $text cannot be read: $farExponent"))
-    BigDecimal.parse(text).okOr(error(s"the number $text is not finite"))
+  // The number `text`, as `numberText` gives it, writes. One from text is refused only for its exponent,
+  // and one from a tree, which is a `long` or a `real`, only where it is a NaN or an infinity.
+  private decimalOf(text: string) -> Result[BigDecimal, JsonError] = BigDecimal.parse(text, MaxExponent) match
+    Some(n) -> Ok(n)
+    None if tree.isDefined -> Err(error(s"the number $text is not finite"))
+    None -> Err(error(s"the number $text cannot be read: $farExponent"))
 
   // The text of the number that is the next value, one no `real` holds included, moving past it. A
   // number of a tree is the text it renders as.

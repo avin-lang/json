@@ -201,9 +201,9 @@ treeOptions()
     TrOptional(Some(1), Some(Some(2)), Some(TrAddress("s", "c"))),
     "{\"a\":1,\"b\":2,\"c\":{\"street\":\"s\",\"city\":\"c\"}}"
   )
-  sameTree(TrOptional(None, None, None), "{\"a\":null,\"b\":null,\"c\":null}")
+  sameTree(TrOptional(None, None, None), "{\"a\":null,\"c\":null}")
   assertEq(json.decode[TrOptional](Json.obj()), Ok(TrOptional(None, None, None)))
-  assertEq(json.toTree(TrOptional(None, Some(None), None)), tree("{\"a\":null,\"b\":null,\"c\":null}"))
+  sameTree(TrOptional(None, Some(None), None), "{\"a\":null,\"b\":null,\"c\":null}")
 
 @test("vectors and lists decode and encode through a tree, empty, of one and of many")
 treeLists()
