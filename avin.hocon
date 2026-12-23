@@ -1,1 +1,1 @@
-package { name = "json", version = "0.0.10", avin = "0.0.81", description = "JSON: a value type, reading and writing text, a streaming reader, and encoders and decoders derived for a program's own types" }
+package { name = "json", version = "0.0.11", avin = "0.0.82", description = "JSON: a value type, reading and writing text, a streaming reader, and encoders and decoders derived for a program's own types" }
