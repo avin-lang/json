@@ -150,7 +150,7 @@ impl DecoderSchema
 
   field[F: JsonDecoder](f: FieldShape) -> DecoderSchema
     if not f.has(JsonOmit)
-      build.field(keyOf(f), F.jsonDecoderSchema(defs), not f.hasDefault and F.whenMissing() is None)
+      build.field(keyOf(f), F.jsonDecoderSchema(defs), not f.hasDefault and F.whenMissing is None)
     self
 
 private val SchemaDialect: string = "https://json-schema.org/draft/2020-12/schema"

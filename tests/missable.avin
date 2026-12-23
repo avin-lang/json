@@ -14,7 +14,7 @@ import dev.avinlang.json.{JsonDecoder, JsonEncoder}
 data MsPort(n: int) derives JsonEncoder, JsonDecoder, CborEncoder, CborDecoder, TomlEncoder, TomlDecoder
 
 impl Missable for MsPort
-  static whenMissing() -> Option[MsPort] = Some(MsPort(80))
+  static whenMissing -> Option[MsPort] = Some(MsPort(80))
 
 data MsServer(
     name: string,
@@ -24,7 +24,7 @@ data MsServer(
 
 data MsName(name: string) derives JsonEncoder, CborEncoder, TomlEncoder
 
-viaJson[A: JsonDecoder]() -> Option[A] = A.whenMissing()
+viaJson[A: JsonDecoder]() -> Option[A] = A.whenMissing
 
 @test("an absent field takes its type's Missable answer, the type's own where it writes one")
 absentFields()

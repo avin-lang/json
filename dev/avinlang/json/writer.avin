@@ -120,10 +120,10 @@ class JsonWriter(out: Writer, val omitNone: bool = false, private val building: 
 
   // Every digit of a whole number of any size. A tree holds what the digits read as: a `Long` where
   // one fits, and otherwise the nearest `Real`.
-  bigInt(n: BigInt) = digits(n.toString())
+  bigInt(n: BigInt) = digits(n.toString)
 
   // Every digit of a decimal, with the places it has and no exponent; in a tree, as `bigInt` says.
-  bigDecimal(n: BigDecimal) = digits(n.toString())
+  bigDecimal(n: BigDecimal) = digits(n.toString)
 
   // The number `text` writes. One too large for a `real` traps where a tree is being built, since a
   // tree has nothing to hold it.

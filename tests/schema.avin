@@ -128,7 +128,7 @@ data Wallet(cash: Money, savings: Vector[Money]) derives JsonEncoder
 data Port(n: int) derives JsonEncoder, JsonDecoder
 
 impl Missable for Port
-  static whenMissing() -> Option[Port] = Some(Port(80))
+  static whenMissing -> Option[Port] = Some(Port(80))
 
 data Server(host: string, port: Port) derives JsonEncoder, JsonDecoder
 

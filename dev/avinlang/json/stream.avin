@@ -300,7 +300,7 @@ class JsonReader(
         failure = None
         LongValue(0)
     val text = found match
-      LongValue(n) -> if tree.isDefined then n.toString() else string.fromUtf8Lossy(scratch.toArray())
+      LongValue(n) -> if tree.isDefined then n.toString else string.fromUtf8Lossy(scratch.toArray())
       RealValue(x) -> if tree.isDefined then s"${Real(x)}" else string.fromUtf8Lossy(scratch.toArray())
       _ -> return Err(expected("a number", next()?))
     peeked = None
@@ -733,7 +733,7 @@ class JsonReader(
 
   // Keeps the UTF-8 bytes of `c` in `scratch`.
   private keepChar(c: char)
-    for b in c.toString().bytes
+    for b in c.toString.bytes
       scratch.addOne(b)
 
   // Moves past white space.

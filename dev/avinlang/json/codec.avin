@@ -293,19 +293,19 @@ impl[A: JsonDecoder] JsonDecoder for List[A]
 // A type whose values are an object's keys: a string as itself, and an `int` or a `long` as its
 // decimal digits, read back only from exactly what `toLongOption` reads.
 trait JsonMapKey
-  jsonKey() -> string
+  jsonKey -> string
   static fromJsonKey(key: string) -> Option[Self]
 
 impl JsonMapKey for string
-  jsonKey() -> string = self
+  jsonKey -> string = self
   static fromJsonKey(key: string) -> Option[string] = Some(key)
 
 impl JsonMapKey for int
-  jsonKey() -> string = s"$self"
+  jsonKey -> string = s"$self"
   static fromJsonKey(key: string) -> Option[int] = key.toIntOption
 
 impl JsonMapKey for long
-  jsonKey() -> string = s"$self"
+  jsonKey -> string = s"$self"
   static fromJsonKey(key: string) -> Option[long] = key.toLongOption
 
 // A map, a `Map`, a `HashMap` or a `TreeMap`, whose keys are a `JsonMapKey`, is an object of its
@@ -340,7 +340,7 @@ impl[K: JsonMapKey, A: JsonDecoder] JsonDecoder for TreeMap[K, A]
 private encodeEntries[K: JsonMapKey, A: JsonEncoder](out: JsonWriter, entries: Iterator[(K, A)])
   out.beginObject()
   for (k, a) in entries
-    out.key(k.jsonKey())
+    out.key(k.jsonKey)
     a.encode(out)
   out.endObject()
 
@@ -360,13 +360,13 @@ private decodeEntries[K: JsonMapKey, A: JsonDecoder, M](
 // encoder. A type of several variants writes its variant's name first, under its discriminator key.
 derive JsonEncoder for T
   encode(out: JsonWriter)
-    T.walk(self, FieldWriter(out, T.shape()))
+    T.walk(self, FieldWriter(out, T.shape))
     out.endObject()
 
   // The type's definition, made the first time a schema meets this instance.
   static jsonEncoderSchema(defs: SchemaDefs) -> SchemaType
     val me = T.typeOf()
-    if defs.enter(me) then defs.define(T.walkShape(EncoderSchema(defs, DefBuilder(me, T.shape()))).result())
+    if defs.enter(me) then defs.define(T.walkShape(EncoderSchema(defs, DefBuilder(me, T.shape))).result())
     defs.ref(me)
 
 private data FieldWriter(out: JsonWriter, shape: TypeShape)
@@ -394,13 +394,13 @@ impl FieldWriter
 // it implements `Missable` itself.
 derive JsonDecoder for T
   // Each variant's `KeyTable`, built the first time the type decodes.
-  static lazy val keyTables: Vector[KeyTable] = T.shape().variants.map(keyTable)
+  static lazy val keyTables: Vector[KeyTable] = T.shape.variants.map(keyTable)
   static decode(r: JsonReader) -> Result[T, JsonError] = T.build(FieldReader(r, keyTables))
 
   // The type's definition, made the first time a schema meets this instance.
   static jsonDecoderSchema(defs: SchemaDefs) -> SchemaType
     val me = T.typeOf()
-    if defs.enter(me) then defs.define(T.walkShape(DecoderSchema(defs, DefBuilder(me, T.shape()))).result())
+    if defs.enter(me) then defs.define(T.walkShape(DecoderSchema(defs, DefBuilder(me, T.shape))).result())
     defs.ref(me)
 
 //
@@ -446,6 +446,6 @@ impl FieldReader
     if value is Err(e) then return Err(e.inField(keyOf(f)))
     value
 
-  missing[F: JsonDecoder](f: FieldShape) -> Result[F, JsonError] = F.whenMissing() match
+  missing[F: JsonDecoder](f: FieldShape) -> Result[F, JsonError] = F.whenMissing match
     Some(value) -> Ok(value)
     None -> Err(r.error(s"missing field \"${keyOf(f)}\""))

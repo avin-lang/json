@@ -32,21 +32,21 @@ private reason(e: TimeParseError) -> string = e match
 // A date is `2026-12-22`, with a sign and more digits for a year outside 0 to 9999.
 impl JsonEncoder for Date
   static jsonEncoderSchema(defs: SchemaDefs) -> SchemaType = FormatType("date")
-  encode(out: JsonWriter) = out.string(self.toString())
+  encode(out: JsonWriter) = out.string(self.toString)
 
 impl JsonDecoder for Date
   static jsonDecoderSchema(defs: SchemaDefs) -> SchemaType = FormatType("date")
   static decode(r: JsonReader) -> Result[Date, JsonError] = readText(r, "a date", s -> parseDate(s).mapErr(reason))
 
 impl JsonMapKey for Date
-  jsonKey() -> string = self.toString()
+  jsonKey -> string = self.toString
   static fromJsonKey(key: string) -> Option[Date] = parseDate(key).ok
 
 // A time of day is `09:30:00`, with a fraction where it has one. JSON Schema's `time` format wants an
 // offset from UTC, which a `Time` has not, so its schema is any string; so it is for a `DateTime`.
 impl JsonEncoder for Time
   static jsonEncoderSchema(defs: SchemaDefs) -> SchemaType = StringType
-  encode(out: JsonWriter) = out.string(self.toString())
+  encode(out: JsonWriter) = out.string(self.toString)
 
 impl JsonDecoder for Time
   static jsonDecoderSchema(defs: SchemaDefs) -> SchemaType = StringType
@@ -56,7 +56,7 @@ impl JsonDecoder for Time
 // A date and a time with no zone, `2026-12-22T09:30:00`.
 impl JsonEncoder for DateTime
   static jsonEncoderSchema(defs: SchemaDefs) -> SchemaType = StringType
-  encode(out: JsonWriter) = out.string(self.toString())
+  encode(out: JsonWriter) = out.string(self.toString)
 
 impl JsonDecoder for DateTime
   static jsonDecoderSchema(defs: SchemaDefs) -> SchemaType = StringType
@@ -66,7 +66,7 @@ impl JsonDecoder for DateTime
 // An instant is written in UTC, `2026-12-22T14:30:00Z`, and read at any offset.
 impl JsonEncoder for Instant
   static jsonEncoderSchema(defs: SchemaDefs) -> SchemaType = FormatType("date-time")
-  encode(out: JsonWriter) = out.string(self.toString())
+  encode(out: JsonWriter) = out.string(self.toString)
 
 impl JsonDecoder for Instant
   static jsonDecoderSchema(defs: SchemaDefs) -> SchemaType = FormatType("date-time")
@@ -78,7 +78,7 @@ impl JsonDecoder for Instant
 // Schema's `date-time`, so its schema is any string.
 impl JsonEncoder for Zoned
   static jsonEncoderSchema(defs: SchemaDefs) -> SchemaType = StringType
-  encode(out: JsonWriter) = out.string(self.toString())
+  encode(out: JsonWriter) = out.string(self.toString)
 
 impl JsonDecoder for Zoned
   static jsonDecoderSchema(defs: SchemaDefs) -> SchemaType = StringType
@@ -110,7 +110,7 @@ impl JsonDecoder for Duration
 // A UUID is its 36 characters, written in lower case and read in either.
 impl JsonEncoder for Uuid
   static jsonEncoderSchema(defs: SchemaDefs) -> SchemaType = FormatType("uuid")
-  encode(out: JsonWriter) = out.string(self.toString())
+  encode(out: JsonWriter) = out.string(self.toString)
 
 impl JsonDecoder for Uuid
   static jsonDecoderSchema(defs: SchemaDefs) -> SchemaType = FormatType("uuid")
@@ -121,14 +121,14 @@ impl JsonDecoder for Uuid
   )
 
 impl JsonMapKey for Uuid
-  jsonKey() -> string = self.toString()
+  jsonKey -> string = self.toString
   static fromJsonKey(key: string) -> Option[Uuid] = Uuid.parse(key)
 
 // An absolute URL. It may hold characters beyond ASCII, which JSON Schema's `uri` may not, so what is
 // written and read is an `iri`.
 impl JsonEncoder for Url
   static jsonEncoderSchema(defs: SchemaDefs) -> SchemaType = FormatType("iri")
-  encode(out: JsonWriter) = out.string(self.toString())
+  encode(out: JsonWriter) = out.string(self.toString)
 
 impl JsonDecoder for Url
   static jsonDecoderSchema(defs: SchemaDefs) -> SchemaType = FormatType("iri")
@@ -138,7 +138,7 @@ impl JsonDecoder for Url
 // An IP address of either version, which no one format of JSON Schema names.
 impl JsonEncoder for IpAddress
   static jsonEncoderSchema(defs: SchemaDefs) -> SchemaType = StringType
-  encode(out: JsonWriter) = out.string(self.toString())
+  encode(out: JsonWriter) = out.string(self.toString)
 
 impl JsonDecoder for IpAddress
   static jsonDecoderSchema(defs: SchemaDefs) -> SchemaType = StringType
@@ -166,7 +166,7 @@ impl JsonDecoder for BigDecimal
 // A fraction is the string `1/3`, or `2` where it is whole; a decimal such as `0.25` is read too.
 impl JsonEncoder for Rational
   static jsonEncoderSchema(defs: SchemaDefs) -> SchemaType = StringType
-  encode(out: JsonWriter) = out.string(self.toString())
+  encode(out: JsonWriter) = out.string(self.toString)
 
 impl JsonDecoder for Rational
   static jsonDecoderSchema(defs: SchemaDefs) -> SchemaType = StringType

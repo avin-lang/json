@@ -72,7 +72,7 @@ private writeQuoted(out: Writer, s: string, ascii: bool)
           writeEscape(out, 0xdc00 + (v & 0x3ff))
         else
           writeEscape(out, code)
-        i += c.toString().byteLength
+        i += c.toString.byteLength
       else
         char(b) match
           '"' -> out.write("\\\"")
@@ -104,7 +104,7 @@ private writeEscape(out: Writer, code: int)
 // cannot write, is written `null`.
 private writeReal(out: Writer, x: real)
   if x != x or x - x != x - x then return out.write("null")
-  val plain = x.toString()
+  val plain = x.toString
   val negative = plain.startsWith("-")
   val signless = if negative then plain.slice(1, plain.byteLength) else plain
   // `toString` writes either positional digits (`0.001`, `123.5`) or `d[.ddd]e[-]N`; an exponent

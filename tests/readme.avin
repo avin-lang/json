@@ -20,12 +20,12 @@ readmeEvent()
 
 @test("the README's errors are displayed with the line and column of the fault")
 readmeErrors()
-  assertEq(json.parse("[1,]").err.get.toString(), "unexpected ']' after ',' in an array at line 1, column 4")
+  assertEq(json.parse("[1,]").err.get.toString, "unexpected ']' after ',' in an array at line 1, column 4")
   assertEq(
-    json.parse("\"\\ud800\"").err.get.toString(),
+    json.parse("\"\\ud800\"").err.get.toString,
     "a high surrogate \\uD800 with no low surrogate after it at line 1, column 2"
   )
-  assertEq(json.parse("[01]").err.get.toString(), "a number with a leading zero at line 1, column 2")
+  assertEq(json.parse("[01]").err.get.toString, "a number with a leading zero at line 1, column 2")
 
 @test("the README's indented form puts each element on its own line")
 readmePretty()
@@ -46,7 +46,7 @@ readmeDerived()
   assertEq(json.encode(Member("Ada", 36, None)), "{\"full_name\":\"Ada\",\"age\":36,\"home\":null}")
   assertEq(json.encode[Outline](Ring(1.5)), "{\"kind\":\"Ring\",\"radius\":1.5}")
   assertEq(
-    json.decode[Member]("{\"full_name\": \"Ada\", \"age\": 36, \"home\": {\"street\": 1}}").err.get.toString(),
+    json.decode[Member]("{\"full_name\": \"Ada\", \"age\": 36, \"home\": {\"street\": 1}}").err.get.toString,
     "home.street: expected a string, found a number at line 1, column 52"
   )
 
@@ -66,7 +66,7 @@ jsonLines()
   val lines = fs.readText(log).ok.get.lines
   val said = lines.map(line -> json.parse(line) match
     Ok(j) -> s"${j("event").asString.get} ${j("id")} ${j("cmd").asString.get.charCount}"
-    Err(e) -> e.toString())
+    Err(e) -> e.toString)
   assertEq(
     said,
     [

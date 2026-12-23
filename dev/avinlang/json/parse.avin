@@ -337,6 +337,6 @@ private hex4(code: int) -> string
   var s = ""
   var shift = 12
   while shift >= 0
-    s = s + digits.charAt((code >> shift) & 0xf).toString()
+    s = s + digits.charAt((code >> shift) & 0xf).toString
     shift -= 4
   s

@@ -51,7 +51,7 @@ data NoOuter(inner: Option[Option[NoMaybe[Option[int]]]]) derives JsonEncoder, J
 data NoPort(n: int) derives JsonEncoder, JsonDecoder
 
 impl Missable for NoPort
-  static whenMissing() -> Option[NoPort] = Some(NoPort(80))
+  static whenMissing -> Option[NoPort] = Some(NoPort(80))
 
 data NoListener(port: Option[NoPort], spare: Option[Option[NoPort]]) derives JsonEncoder, JsonDecoder
 
