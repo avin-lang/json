@@ -131,10 +131,11 @@ impl JsonMapKey for Uuid
   static fromJsonKey(key: string) -> Option[Uuid] = Uuid.parse(key)
 
 // An absolute URL. It may hold characters beyond ASCII, which JSON Schema's `uri` may not, so what is
-// written and read is an `iri`.
+// written and read is an `iri`. A user name and password are written as they are, which `toString`
+// would hide, so that what is written reads back as the same URL.
 impl JsonEncoder for Url
   static jsonEncoderSchema(defs: SchemaDefs) -> SchemaType = FormatType("iri")
-  encode(out: JsonWriter) = out.string(self.toString)
+  encode(out: JsonWriter) = out.string(self.href)
 
 impl JsonDecoder for Url
   static jsonDecoderSchema(defs: SchemaDefs) -> SchemaType = FormatType("iri")

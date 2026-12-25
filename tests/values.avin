@@ -155,6 +155,18 @@ urls()
     "\"https://example.com/A\"",
   )
 
+@test("a URL is written with its user name and password, which its toString hides")
+credentials()
+  for text in [
+    "https://ann:s3cret@example.com/a",
+    "https://ann@example.com/a",
+    "https://:s3cret@example.com/a",
+    "postgres://ann:p%40ss@db.example.com:5432/app?sslmode=require",
+  ]
+    isText(Url(text), json.quote(text))
+  val secret = "https://ann:s3cret@example.com/a"
+  assertEq(json.encode([Url(secret)]), s"[\"$secret\"]")
+
 @test("an IP address is its text, of either version")
 addresses()
   for text in [
