@@ -449,3 +449,6 @@ impl FieldReader
   missing[F: JsonDecoder](f: FieldShape) -> Result[F, JsonError] = F.whenMissing match
     Some(value) -> Ok(value)
     None -> Err(r.error(s"missing field \"${keyOf(f)}\""))
+
+  // A value of a field's root that the field's ranged or predicate type refuses.
+  invalid(f: FieldShape, reason: string) -> JsonError = r.error(reason).inField(keyOf(f))
