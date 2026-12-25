@@ -65,6 +65,8 @@ data SbBox[A](value: A, values: Vector[A]) derives JsonEncoder
 
 class SbRoom(val seats: SbPages) derives JsonEncoder, JsonDecoder
 
+data SbEither(either: SbPages | string, many: Vector[SbPages | string]) derives JsonEncoder
+
 // A container of the program's own, whose impl asks for its items' schema.
 class SbBag[A](val items: Vector[A])
 
@@ -177,6 +179,14 @@ boundedByHand()
     json.encoderSchema[SbBag[int]]().root,
     SchemaType.ArrayType(SchemaType.IntType),
   )
+
+@test("a union is any value, its ranged member's limits with it, and is written as the member it holds")
+unionIsAnyValue()
+  assertEq(
+    fieldsOf(json.encoderSchema[SbEither](), "SbEither"),
+    ["either: {}", "many: {\"type\":\"array\",\"items\":{}}"],
+  )
+  assertEq(json.encode(SbEither("a", [SbPages(7)])), "{\"either\":\"a\",\"many\":[7]}")
 
 @test("a rule keeps the schema of what it narrows, and an invariant the schema of the fields")
 rulesNotShown()

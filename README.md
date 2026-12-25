@@ -436,7 +436,7 @@ json.decoderSchema[Guest]().toJson()  // wrapped here:
 | `Option[A]` | `anyOf` `A`'s and `{"type": "null"}`; an `Option` of an `Option` is no more than nullable, and a field of one is not required, written or read |
 | `Vector[A]`, `List[A]` | `{"type": "array", "items": …}` |
 | A map | `{"type": "object", "additionalProperties": …}`, the values' schema; a key is any string |
-| `Json`, and a hand-written impl that does not give one | `{}`, any value |
+| `Json`, a union such as `int \| string`, and a hand-written impl that does not give one | `{}`, any value |
 | A type deriving the codec | `{"$ref": "#/$defs/<name>"}`, its definition under `$defs` |
 
 A ranged type's limits are in the schema, so a page of documentation made from it tells a reader what
