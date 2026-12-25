@@ -362,7 +362,8 @@ main()
 | `BigDecimal` | `19.90` | `{"type": "number"}` |
 
 - **Each type is read by its own parser**, `parseDate`, `Uuid.parse` and so on, so whatever text the
-  type accepts is accepted here. Text it refuses is an error quoting it and saying why.
+  type accepts is accepted here. Text it refuses is an error quoting it and saying why; text refused as
+  a `Url` is quoted as `Url.redact` gives it, `***` standing for whatever is before its last `@`.
 - **A `BigInt` and a `BigDecimal` are read from the number's digits**, never through a `real`: every
   digit is kept, a decimal keeps its places (`4.50`), and a number too large for a `real` is read.
   `JsonReader.readBigInt()` and `readBigDecimal()` read one, and `JsonWriter.bigInt` and `bigDecimal`

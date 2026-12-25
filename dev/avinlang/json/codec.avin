@@ -466,3 +466,7 @@ impl FieldReader
 
   // A value of a field's root that the field's ranged or predicate type refuses.
   invalid(f: FieldShape, reason: string) -> JsonError = r.error(reason).inField(keyOf(f))
+
+  // Fields each of its own type's values, which together break an invariant of the type: an error of
+  // the whole object, placed at its end.
+  invalid(v: VariantShape, reason: string) -> JsonError = r.error(reason)

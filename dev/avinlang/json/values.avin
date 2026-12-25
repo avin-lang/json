@@ -16,14 +16,16 @@ import avin.time.{
 import avin.uuid.Uuid
 
 // The value `read` makes of the string that is the next value. `read` answers why a text is not
-// `what`, which the error gives after quoting the text.
+// `what`, which the error gives after quoting the text, as `shown` gives it for a type whose text may
+// hold a secret.
 private readText[A](
     r: JsonReader,
     what: string,
     read: (string) -> Result[A, string],
+    shown: (string) -> string = s -> s,
 ) -> Result[A, JsonError] =
   r.next()? match
-    StringValue(s) -> read(s).mapErr(why -> r.error(s"\"$s\" is not $what ($why)"))
+    StringValue(s) -> read(s).mapErr(why -> r.error(s"\"${shown(s)}\" is not $what ($why)"))
     e -> Err(r.expected(what, e))
 
 // What is wrong with a date's or a time's text, without the text, which `readText` quotes.
@@ -132,7 +134,8 @@ impl JsonMapKey for Uuid
 
 // An absolute URL. It may hold characters beyond ASCII, which JSON Schema's `uri` may not, so what is
 // written and read is an `iri`. A user name and password are written as they are, which `toString`
-// would hide, so that what is written reads back as the same URL.
+// would hide, so that what is written reads back as the same URL. An error quotes the text with `***`
+// in their place, since a password with a character it may not hold is a common reason for one.
 impl JsonEncoder for Url
   static jsonEncoderSchema(defs: SchemaDefs) -> SchemaType = FormatType("iri")
   encode(out: JsonWriter) = out.string(self.href)
@@ -140,7 +143,7 @@ impl JsonEncoder for Url
 impl JsonDecoder for Url
   static jsonDecoderSchema(defs: SchemaDefs) -> SchemaType = FormatType("iri")
   static decode(r: JsonReader) -> Result[Url, JsonError] =
-    readText(r, "a URL", s -> Url.parse(s).mapErr(e -> e.message))
+    readText(r, "a URL", s -> Url.parse(s).mapErr(e -> e.message), s -> Url.redact(s))
 
 // An IP address of either version, which no one format of JSON Schema names.
 impl JsonEncoder for IpAddress

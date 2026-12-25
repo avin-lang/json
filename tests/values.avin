@@ -383,6 +383,31 @@ refusedTexts()
       wrong.addOne(s"expected $expected, found $actual")
   assertEq(wrong.toVector, Vector.empty[string]())
 
+@test(
+  "an error for text that is not a URL hides a user name and password, and quotes other text whole"
+)
+urlSecrets()
+  val why = "character not allowed at index"
+  for (text, said) in [
+    ("https://me:pa ss@example.com/a", s"\"https://***@example.com/a\" is not a URL ($why 13)"),
+    // An `@` in the password itself, unescaped.
+    ("https://me:p@ss@exa mple.com/", s"\"https://***@exa mple.com/\""),
+    ("https://token@example.com:port/", "\"https://***@example.com:port/\""),
+    ("//me:secret@example.com/", "\"//***@example.com/\" is not a URL (no scheme)"),
+    // A `/` in the password, which ends the authority before its `@`.
+    ("https://me:s/ecret@example.com/", "\"https://***@example.com/\""),
+    ("http://exa mple.com/a?b=c#d", s"\"http://exa mple.com/a?b=c#d\" is not a URL ($why 10)"),
+    ("/a/b", "\"/a/b\" is not a URL (no scheme)"),
+  ]
+    val message = refusal[Url](json.quote(text))
+    assert(message.startsWith(said), message)
+    for secret in ["pa ss", "p@ss", "token", "secret", "ecret", "me:"]
+      assert(not message.contains(secret), message)
+  // The same where the URL is a key's value, an element, or read from a tree.
+  val secret = "https://me:pa ss@example.com/"
+  assert(not refusal[Vector[Option[Url]]](s"[${json.quote(secret)}]").contains("pa ss"))
+  assert(not s"${json.decode[Url](json.toTree(secret)).err.get}".contains("pa ss"))
+
 @test("a number whose exponent would take a few characters to gigabytes is refused, and one at the limit read")
 exponents()
   assertEq(json.decode[BigInt]("1e9999").ok.get, BigInt(10).pow(9999))
