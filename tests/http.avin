@@ -12,7 +12,7 @@ data Place(street: string, city: string) derives JsonEncoder, JsonDecoder
 data NewTodo(
     title: string,
     @JsonOmitNone notes: Option[string] = None,
-    home: Option[Place] = None
+    home: Option[Place] = None,
 ) derives JsonEncoder, JsonDecoder
 
 data TodoPatch(title: Option[Option[string]] = None) derives JsonEncoder, JsonDecoder
@@ -23,12 +23,8 @@ post(body: string, contentType: Option[string] = Some("application/json")) -> Se
     None -> Vector.empty[(string, string)]()
   ServerRequest("POST", "/todos", headers, body.utf8)
 
-postBytes(body: Array[byte]) -> ServerRequest = ServerRequest(
-  "POST",
-  "/todos",
-  Vector(("Content-Type", "application/json")),
-  body
-)
+postBytes(body: Array[byte]) -> ServerRequest =
+  ServerRequest("POST", "/todos", Vector(("Content-Type", "application/json")), body)
 
 // The response's body, read back as JSON.
 bodyOf(r: Response) -> Json = json.parse(r.text).ok.get
@@ -50,17 +46,25 @@ responses()
 decodes()
   assertEq(post("{\"title\":\"milk\"}").decodeJson[NewTodo](), Ok(NewTodo("milk")))
   assertEq(
-    post("{\"home\":{\"street\":\"1 Main\",\"city\":\"Él\"},\"title\":\"x\",\"notes\":\"n\"}").jsonBody[NewTodo]().ok,
-    Some(NewTodo("x", Some("n"), Some(Place("1 Main", "Él"))))
+    post(
+      "{\"home\":{\"street\":\"1 Main\",\"city\":\"Él\"},\"title\":\"x\",\"notes\":\"n\"}"
+    ).jsonBody[NewTodo]().ok,
+    Some(NewTodo("x", Some("n"), Some(Place("1 Main", "Él")))),
   )
   val todo = NewTodo("milk", Some("2%"), Some(Place("s", "c")))
   assertEq(post(jsonResponse(200, todo).text).decodeJson[NewTodo](), Ok(todo))
   assertEq(postBytes(jsonResponse(200, todo, omitNone = true).body).decodeJson[NewTodo](), Ok(todo))
   assertEq(post("  [1, 2] ").decodeJson[Vector[int]](), Ok([1, 2]))
 
-@test("a patch's Option of an Option tells a missing field from null, and is answered as it was sent")
+@test(
+  "a patch's Option of an Option tells a missing field from null, and is answered as it was sent"
+)
 bodyOptions()
-  val sent = [("{}", None), ("{\"title\":null}", Some(None)), ("{\"title\":\"t\"}", Some(Some("t")))]
+  val sent = [
+    ("{}", None),
+    ("{\"title\":null}", Some(None)),
+    ("{\"title\":\"t\"}", Some(Some("t"))),
+  ]
   for (body, title) in sent
     assertEq(post(body).decodeJson[TodoPatch](), Ok(TodoPatch(title)))
     assertEq(postBytes(body.utf8).jsonBody[TodoPatch]().ok, Some(TodoPatch(title)))
@@ -81,27 +85,35 @@ contentTypes()
   assert(not isJsonType("application/x-www-form-urlencoded"))
   assert(not isJsonType("application/+json-ish"))
   assert(not isJsonType(""))
-  assertEq(post("{\"title\":\"a\"}", Some("application/json; charset=utf-8")).decodeJson[NewTodo](), Ok(NewTodo("a")))
+  assertEq(
+    post("{\"title\":\"a\"}", Some("application/json; charset=utf-8")).decodeJson[NewTodo](),
+    Ok(NewTodo("a")),
+  )
 
 @test("a body of another content type, or none, is UnsupportedType, answered 415 with a JSON error")
 wrongType()
   assertEq(
     post("{\"title\":\"a\"}", Some("text/plain")).decodeJson[NewTodo](),
-    Err(UnsupportedType(Some("text/plain")))
+    Err(UnsupportedType(Some("text/plain"))),
   )
   assertEq(post("{\"title\":\"a\"}", None).decodeJson[NewTodo](), Err(UnsupportedType(None)))
   val r = post("{}", Some("text/plain")).jsonBody[NewTodo]().err.get
   assertEq(r.status, 415)
   assertEq(r.header("Content-Type"), Some("application/json"))
-  assertEq(r.text, "{\"error\":\"unsupported media type\",\"detail\":\"expected application/json, found text/plain\"}")
+  assertEq(
+    r.text,
+    "{\"error\":\"unsupported media type\",\"detail\":\"expected application/json, found text/plain\"}",
+  )
   val none = post("{}", None).jsonBody[NewTodo]().err.get
   assertEq(
     none.text,
-    "{\"error\":\"unsupported media type\",\"detail\":\"expected application/json, found no Content-Type\"}"
+    "{\"error\":\"unsupported media type\",\"detail\":\"expected application/json, found no Content-Type\"}",
   )
   assertEq(UnsupportedType(None).status, 415)
 
-@test("a body that does not decode is Malformed, answered 400 with the message, path, line and column")
+@test(
+  "a body that does not decode is Malformed, answered 400 with the message, path, line and column"
+)
 malformed()
   val e = post("{\"title\": \"x\",\n \"home\": {\"street\": 1}}").decodeJson[NewTodo]()
   assertEq(e.err.map(b -> b.status), Some(400))
@@ -111,7 +123,7 @@ malformed()
   assertEq(r.header("Content-Type"), Some("application/json"))
   assertEq(
     r.text,
-    "{\"error\":\"invalid JSON body\",\"detail\":\"expected a string, found a number\",\"path\":\"home.street\",\"line\":2,\"column\":21}"
+    "{\"error\":\"invalid JSON body\",\"detail\":\"expected a string, found a number\",\"path\":\"home.street\",\"line\":2,\"column\":21}",
   )
 
 @test("a fault in the text has the path of the value being read, or none at the top; other bad bodies are each 400")
@@ -125,11 +137,22 @@ notJson()
   assertEq(top.has("path"), false)
   assertEq(top("line").asLong, Some(1))
   assertEq(top("column").asLong, Some(1))
-  for text in ["", "   ", "{\"title\":\"a\"} x", "{}", "[]", "null", "{\"title\":\"a\",\"title\":\"b\"}"]
+  for text in [
+    "",
+    "   ",
+    "{\"title\":\"a\"} x",
+    "{}",
+    "[]",
+    "null",
+    "{\"title\":\"a\",\"title\":\"b\"}",
+  ]
     val r = post(text).jsonBody[NewTodo]().err.get
     assertEq(r.status, 400)
     assertEq(bodyOf(r)("error").asString, Some("invalid JSON body"))
-  assertEq(bodyOf(post("{}").jsonBody[NewTodo]().err.get)("detail").asString, Some("missing field \"title\""))
+  assertEq(
+    bodyOf(post("{}").jsonBody[NewTodo]().err.get)("detail").asString,
+    Some("missing field \"title\""),
+  )
 
 @test("bytes that are not UTF-8 are a 400 at the first of them, not read as replacement characters")
 notUtf8()

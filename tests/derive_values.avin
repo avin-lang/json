@@ -24,7 +24,7 @@ data Branch(label: string, children: Vector[Branch]) derives JsonEncoder, JsonDe
 // A chain of `n` nodes.
 chain(n: int) -> Node
   var node = Node(None)
-  for _ in 1 ..< n do node = Node(Some(node))
+  for _ in 1..<n do node = Node(Some(node))
   node
 
 depthOf(node: Node) -> int
@@ -39,12 +39,13 @@ same[A: JsonEncoder & JsonDecoder & Debug](a: A, text: string)
   assertEq(json.encode(a), text)
   assertEq(json.decode[A](text), Ok(a))
 
-@test(
-  "strings keep every character: escapes for the quote, the backslash and control characters, and text beyond ASCII as it is"
-)
+@test("strings keep every character: escapes for the quote, the backslash and control characters, and text beyond ASCII as it is")
 strings()
   same(Text("a\"b\\c"), "{\"ключ \\\"q\\\"\":\"a\\\"b\\\\c\"}")
-  same(Text("\n\r\t\u{8}\u{c}\u{0}\u{1f}"), "{\"ключ \\\"q\\\"\":\"\\n\\r\\t\\b\\f\\u0000\\u001f\"}")
+  same(
+    Text("\n\r\t\u{8}\u{c}\u{0}\u{1f}"),
+    "{\"ключ \\\"q\\\"\":\"\\n\\r\\t\\b\\f\\u0000\\u001f\"}",
+  )
   same(Text("é日本😀"), "{\"ключ \\\"q\\\"\":\"é日本😀\"}")
   same(Text(""), "{\"ключ \\\"q\\\"\":\"\"}")
   same(Text("/"), "{\"ключ \\\"q\\\"\":\"/\"}")
@@ -53,17 +54,20 @@ strings()
 escapesRead()
   assertEq(
     json.decode[Text]("{\"\\u043a\\u043b\\u044e\\u0447 \\\"q\\\"\":\"\\u00e9\\ud83d\\ude00\\/\"}"),
-    Ok(Text("é😀/"))
+    Ok(Text("é😀/")),
   )
   assertEq(
     json.decode[string]("\"\\ud83d\""),
-    Err(json.JsonError("a high surrogate \\uD83D with no low surrogate after it", 1, 2, 1))
+    Err(json.JsonError("a high surrogate \\uD83D with no low surrogate after it", 1, 2, 1)),
   )
 
 @test("the least and greatest int and long read back exactly")
 integers()
   same(Ints(2147483647, 9223372036854775807), "{\"i\":2147483647,\"n\":9223372036854775807}")
-  same(Ints(-2147483647 - 1, long(-9223372036854775807) - 1), "{\"i\":-2147483648,\"n\":-9223372036854775808}")
+  same(
+    Ints(-2147483647 - 1, long(-9223372036854775807) - 1),
+    "{\"i\":-2147483648,\"n\":-9223372036854775808}",
+  )
   same(Ints(0, -1), "{\"i\":0,\"n\":-1}")
 
 @test("reals at their extremes read back as the same value")
@@ -78,7 +82,9 @@ reals()
   assertEq(json.encode(Reals(real.PositiveInfinity)), "{\"x\":null}")
   assert(json.decode[Reals]("{\"x\":null}").isErr)
 
-@test("a recursive value nests as deep as the reader allows, and past it is an error, not an overflow")
+@test(
+  "a recursive value nests as deep as the reader allows, and past it is an error, not an overflow"
+)
 deep()
   val nodes = chain(500)
   val text = json.encode(nodes)
@@ -87,7 +93,10 @@ deep()
   val past = json.decode[Node](json.encode(chain(513))).err.get
   assertEq(past.message, "arrays and objects nested more than 512 deep")
   assertEq(past.path.length, 512)
-  assertEq(json.decode[Node](json.encode(chain(10)), 9).err.get.message, "arrays and objects nested more than 9 deep")
+  assertEq(
+    json.decode[Node](json.encode(chain(10)), 9).err.get.message,
+    "arrays and objects nested more than 9 deep",
+  )
   assertEq(json.decode[Node](json.encode(chain(10)), 10).map(n -> depthOf(n)), Ok(10))
 
 @test("a value the decoder skips counts towards the limit where it nests")
@@ -95,12 +104,15 @@ deepSkipped()
   val inner = "[".repeat(511) + "]".repeat(511)
   assertEq(json.decode[Node]("{\"x\":" + inner + ",\"next\":null}"), Ok(Node(None)))
   val past = "[".repeat(512) + "]".repeat(512)
-  assertEq(json.decode[Node]("{\"x\":" + past + "}").err.get.message, "arrays and objects nested more than 512 deep")
+  assertEq(
+    json.decode[Node]("{\"x\":" + past + "}").err.get.message,
+    "arrays and objects nested more than 512 deep",
+  )
 
 @test("arrays and objects nest in turn, wide and deep")
 branches()
   var tree = Branch("leaf", [])
-  for i in 0 ..< 100 do tree = Branch(s"$i", [tree, Branch("x", [])])
+  for i in 0..<100 do tree = Branch(s"$i", [tree, Branch("x", [])])
   assertEq(json.decode[Branch](json.encode(tree)), Ok(tree))
   val wide = Branch("w", Vector.tabulate(1000, i -> Branch(s"$i", [])))
   assertEq(json.decode[Branch](json.encode(wide)), Ok(wide))
@@ -166,7 +178,7 @@ readerSkips()
   assert(not r.takeNull())
   assertEq(
     r.readReal().map(_ -> 0).mapErr(e -> (e.message, e.column)),
-    Err(("expected a number, found a boolean", long(32)))
+    Err(("expected a number, found a boolean", long(32))),
   )
   assertEq(r.error("here").column, long(32))
   // A word that is not one is a fault of the text, met as soon as the reader looks at it.
@@ -176,6 +188,6 @@ readerSkips()
   assertEq(bad.skipValue(), Ok(()))
   assertEq(
     bad.nextElement().mapErr(e -> (e.message, e.column)),
-    Err(("unexpected word 'nullx' where a value was expected", long(32)))
+    Err(("unexpected word 'nullx' where a value was expected", long(32))),
   )
   assert(not bad.takeNull())

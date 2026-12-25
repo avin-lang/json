@@ -3,30 +3,48 @@ module tests
 // Leaving a field whose value is `None` out of the object: per field with `@JsonOmitNone`, and for
 // every field with `json.encode(value, omitNone = true)`; and decoding a field the encoder left out.
 import dev.avinlang.json
-import dev.avinlang.json.{JsonDecoder, JsonEncoder, JsonKey, JsonOmit, JsonOmitNone, JsonTag, JsonWriter}
 
-data Contact(name: string, @JsonOmitNone email: Option[string], phone: Option[string]) derives JsonEncoder, JsonDecoder
+import dev.avinlang.json.{
+  JsonDecoder, JsonEncoder, JsonKey, JsonOmit, JsonOmitNone, JsonTag, JsonWriter
+}
+
+data Contact(
+    name: string,
+    @JsonOmitNone email: Option[string],
+    phone: Option[string],
+) derives JsonEncoder, JsonDecoder
 
 data Inner(@JsonOmitNone note: Option[string]) derives JsonEncoder, JsonDecoder
 
-data Outer(@JsonOmitNone inner: Option[Inner], items: Vector[Option[int]]) derives JsonEncoder, JsonDecoder
+data Outer(
+    @JsonOmitNone inner: Option[Inner],
+    items: Vector[Option[int]],
+) derives JsonEncoder, JsonDecoder
 
 data Rename(@JsonOmitNone name: Option[Option[string]]) derives JsonEncoder, JsonDecoder
 
-data Renamed(@JsonOmitNone @ JsonKey("e-mail") email: Option[string]) derives JsonEncoder, JsonDecoder
+data Renamed(
+    @JsonOmitNone @ JsonKey("e-mail") email: Option[string]
+) derives JsonEncoder, JsonDecoder
 
-data Both(@JsonOmitNone @ JsonOmit hidden: Option[int] = Some(1), shown: int) derives JsonEncoder, JsonDecoder
+data Both(
+    @JsonOmitNone @ JsonOmit hidden: Option[int] = Some(1),
+    shown: int,
+) derives JsonEncoder, JsonDecoder
 
 data Defaulted(@JsonOmitNone n: Option[int] = Some(3)) derives JsonEncoder, JsonDecoder
 
-data Marked(@JsonOmitNone count: int, @JsonOmitNone tags: Vector[string]) derives JsonEncoder, JsonDecoder
+data Marked(
+    @JsonOmitNone count: int,
+    @JsonOmitNone tags: Vector[string],
+) derives JsonEncoder, JsonDecoder
 
 data Generic[A](@JsonOmitNone value: Option[A]) derives JsonEncoder, JsonDecoder
 
 data Branches(
     label: string,
     @JsonOmitNone left: Option[Branches],
-    @JsonOmitNone right: Option[Branches]
+    @JsonOmitNone right: Option[Branches],
 ) derives JsonEncoder, JsonDecoder
 
 @JsonTag("kind")
@@ -47,21 +65,32 @@ perField()
 @test("a missing Option field decodes as None, and so does one written null")
 missingIsNone()
   assertEq(json.decode[Contact]("{\"name\":\"Ada\"}"), Ok(Contact("Ada", None, None)))
-  assertEq(json.decode[Contact]("{\"name\":\"Ada\",\"email\":null,\"phone\":null}"), Ok(Contact("Ada", None, None)))
-  assertEq(json.decode[Contact]("{\"phone\":\"2\",\"name\":\"Ada\"}"), Ok(Contact("Ada", None, Some("2"))))
+  assertEq(
+    json.decode[Contact]("{\"name\":\"Ada\",\"email\":null,\"phone\":null}"),
+    Ok(Contact("Ada", None, None)),
+  )
+  assertEq(
+    json.decode[Contact]("{\"phone\":\"2\",\"name\":\"Ada\"}"),
+    Ok(Contact("Ada", None, Some("2"))),
+  )
 
 @test("the encoder option omits every None field, marked or not")
 encoderOption()
   assertEq(json.encode(Contact("Ada", None, None), omitNone = true), "{\"name\":\"Ada\"}")
   assertEq(json.encode(Contact("Ada", None, Some("1")), true), "{\"name\":\"Ada\",\"phone\":\"1\"}")
-  assertEq(json.encode(Contact("Ada", None, None), omitNone = false), "{\"name\":\"Ada\",\"phone\":null}")
+  assertEq(
+    json.encode(Contact("Ada", None, None), omitNone = false),
+    "{\"name\":\"Ada\",\"phone\":null}",
+  )
 
 @test("an object of only omitted fields is an empty object, and reads back")
 emptyObject()
   both(Inner(None), "{}")
   assertEq(json.encode(Contact("", None, None), omitNone = true), "{\"name\":\"\"}")
 
-@test("nested Options: the omission applies at each level's own fields, and an array's None stays null")
+@test(
+  "nested Options: the omission applies at each level's own fields, and an array's None stays null"
+)
 nested()
   both(Outer(None, []), "{\"items\":[]}")
   both(Outer(Some(Inner(None)), [None, Some(1)]), "{\"inner\":{},\"items\":[null,1]}")
@@ -95,7 +124,10 @@ omittedShapes()
   both(Generic[int](Some(-2147483648)), "{\"value\":-2147483648}")
   both(Generic[string](Some("é😀")), "{\"value\":\"é😀\"}")
   both(Generic[Inner](Some(Inner(None))), "{\"value\":{}}")
-  both(Branches("a", None, Some(Branches("b", None, None))), "{\"label\":\"a\",\"right\":{\"label\":\"b\"}}")
+  both(
+    Branches("a", None, Some(Branches("b", None, None))),
+    "{\"label\":\"a\",\"right\":{\"label\":\"b\"}}",
+  )
   both[Run](Started(None), "{\"kind\":\"Started\"}")
   both[Run](Started(Some("me")), "{\"kind\":\"Started\",\"by\":\"me\"}")
   both[Run](Stopped(None), "{\"kind\":\"Stopped\",\"code\":null}")

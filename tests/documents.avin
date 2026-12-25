@@ -10,11 +10,11 @@ prettyForm()
   val j = json.parse("{\"a\":[1,{\"b\":null,\"c\":[]}],\"d\":{},\"e\":\"x\"}").ok.get
   assertEq(
     j.pretty(),
-    "{\n  \"a\": [\n    1,\n    {\n      \"b\": null,\n      \"c\": []\n    }\n  ],\n  \"d\": {},\n  \"e\": \"x\"\n}"
+    "{\n  \"a\": [\n    1,\n    {\n      \"b\": null,\n      \"c\": []\n    }\n  ],\n  \"d\": {},\n  \"e\": \"x\"\n}",
   )
   assertEq(
     j.pretty(4),
-    "{\n    \"a\": [\n        1,\n        {\n            \"b\": null,\n            \"c\": []\n        }\n    ],\n    \"d\": {},\n    \"e\": \"x\"\n}"
+    "{\n    \"a\": [\n        1,\n        {\n            \"b\": null,\n            \"c\": []\n        }\n    ],\n    \"d\": {},\n    \"e\": \"x\"\n}",
   )
   assertEq(j.pretty(0), j.render)
   assertEq(Json.Long(1).pretty(), "1")
@@ -32,7 +32,7 @@ roundTrips()
     "[[[]]]",
     "{\"a\":{\"b\":{\"c\":[1,2.5,-3e-7,\"é😀\\n\"]}}}",
     "[true,false,null,0,-0.0,9223372036854775807,1e+300,\"\\u0000\\u001f\"]",
-    "{\"\":\"\",\"a\\\"b\":[{}],\"日本\":{\"x\":[null]}}"
+    "{\"\":\"\",\"a\\\"b\":[{}],\"日本\":{\"x\":[null]}}",
   ]
   for text in texts
     val j = json.parse(text).ok.get
@@ -45,13 +45,15 @@ roundTrips()
 // `depth` arrays nested inside one another, around `inner`.
 nest(depth: int, inner: string) -> string = "[".repeat(depth) + inner + "]".repeat(depth)
 
-@test("arrays and objects nest 512 deep by default; 513 is refused at the bracket that goes too deep")
+@test(
+  "arrays and objects nest 512 deep by default; 513 is refused at the bracket that goes too deep"
+)
 defaultDepth()
   assertEq(json.defaultMaxDepth, 512)
   assert(json.parse(nest(512, "1")).isOk)
   assertEq(
     s"${json.parse(nest(513, "1")).err.get}",
-    "arrays and objects nested more than 512 deep at line 1, column 513"
+    "arrays and objects nested more than 512 deep at line 1, column 513",
   )
   val objects = "{\"a\":".repeat(512) + "1" + "}".repeat(512)
   assert(json.parse(objects).isOk)
@@ -73,10 +75,12 @@ chosenDepth()
   assert(json.parse("[]", 0).isErr)
   assert(json.parse("{}", 0).isErr)
 
-@test("a value nested deeper than the reading limit still renders and reads back with a raised limit")
+@test(
+  "a value nested deeper than the reading limit still renders and reads back with a raised limit"
+)
 deepValues()
   var j = Json.Long(1)
-  for i in 0 ..< 2000 do j = Json.arr(j)
+  for i in 0..<2000 do j = Json.arr(j)
   val text = j.render
   assertEq(text, nest(2000, "1"))
   assert(json.parse(text).isErr)
@@ -98,7 +102,10 @@ fromBytes()
   for b in "\"é".bytes do truncated.addOne(b)
   truncated.remove(truncated.length - 1)
   assertEq(json.parse(truncated.toArray()).err.get.offset, 1)
-  assertEq(json.parse(Array.fill(0, byte(0))).err.get.message, "unexpected end of text where a value was expected")
+  assertEq(
+    json.parse(Array.fill(0, byte(0))).err.get.message,
+    "unexpected end of text where a value was expected",
+  )
   assertEq(json.parse("[[1]]".bytes.toArray(), 1).isErr, true)
 
 // A document of about a mebibyte: records of every kind of value, strings with escapes and text
@@ -107,15 +114,13 @@ mebibyte() -> Json
   val rows = Buffer[Json]()
   var i = 0
   while i < 9000
-    rows.addOne(
-      Json.obj(
-        ("id", Json.num(i)),
-        ("name", Json.str(s"job $i \"quoted\"\tтекст 😀")),
-        ("score", Json.num(real(i) / 7.0)),
-        ("big", Json.num(long(i) * 1000000000000)),
-        ("tags", Json.arr(Json.str("a"), Json.Bool(i rem 2 == 0), Json.Null, Json.arr(), Json.obj()))
-      )
-    )
+    rows.addOne(Json.obj(
+      ("id", Json.num(i)),
+      ("name", Json.str(s"job $i \"quoted\"\tтекст 😀")),
+      ("score", Json.num(real(i) / 7.0)),
+      ("big", Json.num(long(i) * 1000000000000)),
+      ("tags", Json.arr(Json.str("a"), Json.Bool(i rem 2 == 0), Json.Null, Json.arr(), Json.obj())),
+    ))
     i += 1
   Json.Arr(rows.toVector)
 
@@ -150,7 +155,7 @@ wide()
   val items = "[" + "0,".repeat(99999) + "0]"
   assertEq(json.parse(items).ok.get.size, 100000)
   val members = Buffer[(string, Json)]()
-  for i in 0 ..< 100000 do members.addOne((s"k$i", Json.num(i)))
+  for i in 0..<100000 do members.addOne((s"k$i", Json.num(i)))
   val o = Json.Obj(members.toVector)
   val back = json.parse(o.render).ok.get
   assertEq(back.size, 100000)

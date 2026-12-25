@@ -20,7 +20,7 @@ data TrPerson(
     @JsonKey("full_name") name: string,
     age: int,
     home: Option[TrAddress],
-    @JsonOmit visits: int = 0
+    @JsonOmit visits: int = 0,
 ) derives JsonEncoder, JsonDecoder
 
 @JsonTag("kind")
@@ -38,7 +38,7 @@ data TrColor derives Enumerable, JsonEncoder, JsonDecoder
   @JsonKey("Green") TrGreen
   @JsonKey("Blue") TrBlue
 
-data TrMarker() derives JsonEncoder, JsonDecoder
+data TrMarker derives JsonEncoder, JsonDecoder
 
 data TrBox[A](item: A) derives JsonEncoder, JsonDecoder
 
@@ -48,27 +48,44 @@ data TrNode(label: string, children: List[TrNode]) derives JsonEncoder, JsonDeco
 
 data TrScalars(b: bool, i: int, n: long, x: real, s: string) derives JsonEncoder, JsonDecoder
 
-data TrOptional(a: Option[int], b: Option[Option[int]], c: Option[TrAddress]) derives JsonEncoder, JsonDecoder
+data TrOptional(
+    a: Option[int],
+    b: Option[Option[int]],
+    c: Option[TrAddress],
+) derives JsonEncoder, JsonDecoder
 
-data TrLists(v: Vector[int], l: List[string], nested: Vector[Vector[TrShape]]) derives JsonEncoder, JsonDecoder
+data TrLists(
+    v: Vector[int],
+    l: List[string],
+    nested: Vector[Vector[TrShape]],
+) derives JsonEncoder, JsonDecoder
 
 data TrMaps(
     byName: HashMap[string, int],
     byId: TreeMap[int, string],
-    big: TreeMap[long, bool]
+    big: TreeMap[long, bool],
 ) derives JsonEncoder, JsonDecoder
 
 data TrRaw(id: int, payload: Json) derives JsonEncoder, JsonDecoder
 
-data TrDefaults(a: int, b: int = a + 1, c: string = "c", d: Vector[int] = []) derives JsonEncoder, JsonDecoder
+data TrDefaults(
+    a: int,
+    b: int = a + 1,
+    c: string = "c",
+    d: Vector[int] = [],
+) derives JsonEncoder, JsonDecoder
 
 data TrHidden(
     shown: int,
     @JsonOmit cache: string = "fresh",
-    @JsonKey("x") renamed: int
+    @JsonKey("x") renamed: int,
 ) derives JsonEncoder, JsonDecoder
 
-data TrSparse(name: string, @JsonOmitNone email: Option[string], phone: Option[string]) derives JsonEncoder, JsonDecoder
+data TrSparse(
+    name: string,
+    @JsonOmitNone email: Option[string],
+    phone: Option[string],
+) derives JsonEncoder, JsonDecoder
 
 class TrAccount(val id: long, owner: string, var balance: real) derives JsonEncoder, JsonDecoder
   ownerName() -> string = owner
@@ -79,7 +96,12 @@ data TrDocument(textDocument: TrUri, version: Option[int]) derives JsonEncoder, 
 
 data TrMessage(method: string, id: Option[int], params: TrDocument) derives JsonEncoder, JsonDecoder
 
-data TrItem(id: int, name: string, tags: Vector[string], at: TrPoint) derives JsonEncoder, JsonDecoder
+data TrItem(
+    id: int,
+    name: string,
+    tags: Vector[string],
+    at: TrPoint,
+) derives JsonEncoder, JsonDecoder
 
 data TrPoint(x: real, y: real) derives JsonEncoder, JsonDecoder
 
@@ -101,7 +123,10 @@ sameTree[A: JsonEncoder & JsonDecoder & Debug](a: A, text: string)
 
 // What decoding `text` as an `A` says is wrong, from the text and from its tree: both fail, with the
 // same path and message; the tree's error has no place, and its display is the path and message.
-failsAs[A: JsonDecoder](text: string) -> string = (json.decode[A](text), json.decode[A](tree(text))) match
+failsAs[A: JsonDecoder](text: string) -> string = (
+  json.decode[A](text),
+  json.decode[A](tree(text)),
+) match
   (Err(fromText), Err(fromTree)) ->
     assertEq(fromTree.pathText(), fromText.pathText())
     assertEq(fromTree.message, fromText.message)
@@ -123,15 +148,20 @@ treePerson()
   sameTree(TrPerson("Ada", 36, None), "{\"full_name\":\"Ada\",\"age\":36,\"home\":null}")
   sameTree(
     TrPerson("Ada", 36, Some(TrAddress("1 Main", "Springfield"))),
-    "{\"full_name\":\"Ada\",\"age\":36,\"home\":{\"street\":\"1 Main\",\"city\":\"Springfield\"}}"
+    "{\"full_name\":\"Ada\",\"age\":36,\"home\":{\"street\":\"1 Main\",\"city\":\"Springfield\"}}",
   )
   assertEq(
     json.decode[TrPerson](tree("{\"visits\":5,\"full_name\":\"Ada\",\"age\":36}")),
-    Ok(TrPerson("Ada", 36, None, 0))
+    Ok(TrPerson("Ada", 36, None, 0)),
   )
-  assertEq(json.toTree(TrPerson("Ada", 36, None, 99)), tree("{\"full_name\":\"Ada\",\"age\":36,\"home\":null}"))
+  assertEq(
+    json.toTree(TrPerson("Ada", 36, None, 99)),
+    tree("{\"full_name\":\"Ada\",\"age\":36,\"home\":null}"),
+  )
 
-@test("sum types write their discriminator first, with a JsonTag key and JsonKey names, through a tree")
+@test(
+  "sum types write their discriminator first, with a JsonTag key and JsonKey names, through a tree"
+)
 sums()
   sameTree[TrShape](TrRect(2.0, 3.0), "{\"kind\":\"rect\",\"width\":2.0,\"height\":3.0}")
   sameTree[TrShape](TrCircle(1.5), "{\"kind\":\"circle\",\"radius\":1.5}")
@@ -139,7 +169,9 @@ sums()
   sameTree[TrEvent](TrStarted(5), "{\"type\":\"Started\",\"at\":5}")
   sameTree[TrEvent](TrStopped(9, -1), "{\"type\":\"Stopped\",\"at\":9,\"code\":-1}")
 
-@test("an enumeration, a type of no fields and a type of one variant decode and encode through a tree")
+@test(
+  "an enumeration, a type of no fields and a type of one variant decode and encode through a tree"
+)
 enumerations()
   sameTree(TrColor.TrRed, "{\"type\":\"Red\"}")
   sameTree(TrColor.TrGreen, "{\"type\":\"Green\"}")
@@ -149,7 +181,7 @@ enumerations()
   assertEq(json.decode[TrMarker](tree("{\"extra\":[1,{}]}")), Ok(TrMarker))
   assertEq(
     json.decode[Vector[TrColor]](tree("[{\"type\":\"Blue\"},{\"type\":\"Red\"}]")),
-    Ok([TrColor.TrBlue, TrColor.TrRed])
+    Ok([TrColor.TrBlue, TrColor.TrRed]),
   )
 
 @test("generic types decode and encode through a tree at each of their instances, nested")
@@ -159,26 +191,32 @@ generics()
   sameTree(TrBox(TrBox(Some(2))), "{\"item\":{\"item\":2}}")
   sameTree(TrBox[Option[int]](None), "{\"item\":null}")
   sameTree(TrPair(TrColor.TrGreen, [1, 2]), "{\"first\":{\"type\":\"Green\"},\"second\":[1,2]}")
-  sameTree(TrBox(TrPair[TrShape, string](TrEmpty, "")), "{\"item\":{\"first\":{\"kind\":\"Empty\"},\"second\":\"\"}}")
+  sameTree(
+    TrBox(TrPair[TrShape, string](TrEmpty, "")),
+    "{\"item\":{\"first\":{\"kind\":\"Empty\"},\"second\":\"\"}}",
+  )
 
 @test("a recursive type decodes and encodes through a tree")
 treeRecursive()
   sameTree(
     TrNode("root", [TrNode("a", []), TrNode("b", [TrNode("c", [])])]),
-    "{\"label\":\"root\",\"children\":[{\"label\":\"a\",\"children\":[]},{\"label\":\"b\",\"children\":[{\"label\":\"c\",\"children\":[]}]}]}"
+    "{\"label\":\"root\",\"children\":[{\"label\":\"a\",\"children\":[]},{\"label\":\"b\",\"children\":[{\"label\":\"c\",\"children\":[]}]}]}",
   )
 
 @test("scalars decode and encode through a tree, at their extremes")
 treeScalars()
-  sameTree(TrScalars(true, -7, 9000000000, 0.5, "hi"), "{\"b\":true,\"i\":-7,\"n\":9000000000,\"x\":0.5,\"s\":\"hi\"}")
+  sameTree(
+    TrScalars(true, -7, 9000000000, 0.5, "hi"),
+    "{\"b\":true,\"i\":-7,\"n\":9000000000,\"x\":0.5,\"s\":\"hi\"}",
+  )
   sameTree(TrScalars(false, 0, 0, 0.0, ""), "{\"b\":false,\"i\":0,\"n\":0,\"x\":0.0,\"s\":\"\"}")
   sameTree(
     TrScalars(false, -2147483648, long(-9223372036854775807) - 1, -0.0, "é\n\"\\"),
-    "{\"b\":false,\"i\":-2147483648,\"n\":-9223372036854775808,\"x\":-0.0,\"s\":\"é\\n\\\"\\\\\"}"
+    "{\"b\":false,\"i\":-2147483648,\"n\":-9223372036854775808,\"x\":-0.0,\"s\":\"é\\n\\\"\\\\\"}",
   )
   sameTree(
     TrScalars(true, 2147483647, long(9223372036854775807), 1e300, "😀"),
-    "{\"b\":true,\"i\":2147483647,\"n\":9223372036854775807,\"x\":1e+300,\"s\":\"😀\"}"
+    "{\"b\":true,\"i\":2147483647,\"n\":9223372036854775807,\"x\":1e+300,\"s\":\"😀\"}",
   )
 
 @test("a value at the top is any encodable type, not only a derived one")
@@ -199,7 +237,7 @@ treeTopLevel()
 treeOptions()
   sameTree(
     TrOptional(Some(1), Some(Some(2)), Some(TrAddress("s", "c"))),
-    "{\"a\":1,\"b\":2,\"c\":{\"street\":\"s\",\"city\":\"c\"}}"
+    "{\"a\":1,\"b\":2,\"c\":{\"street\":\"s\",\"city\":\"c\"}}",
   )
   sameTree(TrOptional(None, None, None), "{\"a\":null,\"c\":null}")
   assertEq(json.decode[TrOptional](Json.obj()), Ok(TrOptional(None, None, None)))
@@ -211,34 +249,47 @@ treeLists()
   sameTree(TrLists([1], ["a"], [[]]), "{\"v\":[1],\"l\":[\"a\"],\"nested\":[[]]}")
   sameTree(
     TrLists([1, 2, 3], ["a", "b"], [[TrEmpty], [TrCircle(1.0), TrEmpty]]),
-    "{\"v\":[1,2,3],\"l\":[\"a\",\"b\"],\"nested\":[[{\"kind\":\"Empty\"}],[{\"kind\":\"circle\",\"radius\":1.0},{\"kind\":\"Empty\"}]]}"
+    "{\"v\":[1,2,3],\"l\":[\"a\",\"b\"],\"nested\":[[{\"kind\":\"Empty\"}],[{\"kind\":\"circle\",\"radius\":1.0},{\"kind\":\"Empty\"}]]}",
   )
 
 @test("maps decode and encode through a tree, keyed by strings or integers; a key written twice keeps its last")
 treeMaps()
   sameTree(
-    TrMaps(HashMap(("one", 1)), TreeMap((2, "two"), (-1, "minus")), TreeMap((long(9223372036854775807), true))),
-    "{\"byName\":{\"one\":1},\"byId\":{\"-1\":\"minus\",\"2\":\"two\"},\"big\":{\"9223372036854775807\":true}}"
+    TrMaps(
+      HashMap(("one", 1)),
+      TreeMap((2, "two"), (-1, "minus")),
+      TreeMap((long(9223372036854775807), true)),
+    ),
+    "{\"byName\":{\"one\":1},\"byId\":{\"-1\":\"minus\",\"2\":\"two\"},\"big\":{\"9223372036854775807\":true}}",
   )
   sameTree(
     TrMaps(HashMap.empty[string, int](), TreeMap.empty[int, string](), TreeMap.empty[long, bool]()),
-    "{\"byName\":{},\"byId\":{},\"big\":{}}"
+    "{\"byName\":{},\"byId\":{},\"big\":{}}",
   )
-  val twice = Json.obj(("a", Json.num(1)), ("b", Json.num(2)), ("c", Json.num(3)), ("a", Json.num(4)))
+  val twice =
+    Json.obj(("a", Json.num(1)), ("b", Json.num(2)), ("c", Json.num(3)), ("a", Json.num(4)))
   val many = json.decode[HashMap[string, int]](twice).ok.get
   assertEq(many.size, 3)
   assertEq(many.get("a"), Some(4))
   assertEq(
-    json.decode[TreeMap[string, Vector[int]]](tree("{\"z\":[],\"y\":[1]}")).map(t -> t.keys.toVector),
-    Ok(["y", "z"])
+    json
+      .decode[TreeMap[string, Vector[int]]](tree("{\"z\":[],\"y\":[1]}"))
+      .map(t -> t.keys.toVector),
+    Ok(["y", "z"]),
   )
 
 @test("a Json field holds any value, taken whole from the tree and written whole to it")
 treeRaw()
-  sameTree(TrRaw(1, Json.obj(("a", Json.arr(Json.Null, Json.num(2.5))))), "{\"id\":1,\"payload\":{\"a\":[null,2.5]}}")
+  sameTree(
+    TrRaw(1, Json.obj(("a", Json.arr(Json.Null, Json.num(2.5))))),
+    "{\"id\":1,\"payload\":{\"a\":[null,2.5]}}",
+  )
   sameTree(TrRaw(2, Json.Null), "{\"id\":2,\"payload\":null}")
   sameTree(TrRaw(3, Json.obj()), "{\"id\":3,\"payload\":{}}")
-  sameTree(TrRaw(4, Json.obj(("k", Json.num(1)), ("k", Json.num(2)))), "{\"id\":4,\"payload\":{\"k\":1,\"k\":2}}")
+  sameTree(
+    TrRaw(4, Json.obj(("k", Json.num(1)), ("k", Json.num(2)))),
+    "{\"id\":4,\"payload\":{\"k\":1,\"k\":2}}",
+  )
 
 @test("a field absent from the tree takes its default, which sees the fields before it")
 treeDefaults()
@@ -246,22 +297,37 @@ treeDefaults()
   assertEq(json.decode[TrDefaults](tree("{\"b\":5,\"a\":1}")), Ok(TrDefaults(1, 5, "c", [])))
   sameTree(TrDefaults(3, 0, "", [4]), "{\"a\":3,\"b\":0,\"c\":\"\",\"d\":[4]}")
 
-@test("a renamed field is read only by its JSON key, and an omitted field is skipped and never written")
+@test(
+  "a renamed field is read only by its JSON key, and an omitted field is skipped and never written"
+)
 renamedAndOmitted()
   sameTree(TrHidden(1, "fresh", 2), "{\"shown\":1,\"x\":2}")
-  assertEq(json.decode[TrHidden](tree("{\"shown\":1,\"x\":2,\"cache\":\"stale\"}")), Ok(TrHidden(1, "fresh", 2)))
-  assertEq(json.decode[TrHidden](tree("{\"shown\":1,\"renamed\":7,\"x\":2}")), Ok(TrHidden(1, "fresh", 2)))
+  assertEq(
+    json.decode[TrHidden](tree("{\"shown\":1,\"x\":2,\"cache\":\"stale\"}")),
+    Ok(TrHidden(1, "fresh", 2)),
+  )
+  assertEq(
+    json.decode[TrHidden](tree("{\"shown\":1,\"renamed\":7,\"x\":2}")),
+    Ok(TrHidden(1, "fresh", 2)),
+  )
   assertEq(failsAs[TrHidden]("{\"shown\":1,\"renamed\":7}"), "missing field \"x\"")
 
-@test("keys no field has are skipped from a tree whatever their values, and fields come in any order")
+@test(
+  "keys no field has are skipped from a tree whatever their values, and fields come in any order"
+)
 unknownFields()
-  assertEq(json.decode[TrAddress](tree("{\"city\":\"c\",\"street\":\"s\"}")), Ok(TrAddress("s", "c")))
+  assertEq(
+    json.decode[TrAddress](tree("{\"city\":\"c\",\"street\":\"s\"}")),
+    Ok(TrAddress("s", "c")),
+  )
   val noisy = "{\"x\":{\"street\":1,\"y\":[[],[{}]]},\"city\":\"c\",\"n\":null,\"street\":\"s\",\"t\":true,\"z\":-1.5e3}"
   assertEq(json.decode[TrAddress](tree(noisy)), Ok(TrAddress("s", "c")))
   assertEq(json.decode[TrAddress](tree(noisy)), json.decode[TrAddress](noisy))
   assertEq(
-    json.decode[TrAddress](tree("{\"a\":[],\"b\":{},\"street\":\"s\",\"c\":[[[]]],\"city\":\"c\",\"d\":{\"e\":{}}}")),
-    Ok(TrAddress("s", "c"))
+    json.decode[TrAddress](
+      tree("{\"a\":[],\"b\":{},\"street\":\"s\",\"c\":[[[]]],\"city\":\"c\",\"d\":{\"e\":{}}}")
+    ),
+    Ok(TrAddress("s", "c")),
   )
 
 @test("a class decodes through its constructor from a tree and encodes its parameters to one")
@@ -281,14 +347,19 @@ omitNone()
   assertEq(json.toTree([Some(1), None], true), tree("[1,null]"))
   assertEq(json.toTree(TrBox[Option[int]](None), true), tree("{}"))
 
-@test("a number in a tree reads as the text of it would: a whole real is an int, a fraction is an error")
+@test(
+  "a number in a tree reads as the text of it would: a whole real is an int, a fraction is an error"
+)
 numbers()
   assertEq(json.decode[int](Json.num(3.0)), json.decode[int]("3.0"))
   assertEq(json.decode[int](Json.num(3.0)), Ok(3))
   assertEq(json.decode[long](Json.num(3.0)), Ok(long(3)))
   assertEq(json.decode[real](Json.num(3)), Ok(3.0))
   assertEq(failsAs[int]("3.5"), "the number 3.5 is not a whole number within an int's range")
-  assertEq(failsAs[int]("3000000000"), "the number 3000000000 is not a whole number within an int's range")
+  assertEq(
+    failsAs[int]("3000000000"),
+    "the number 3000000000 is not a whole number within an int's range",
+  )
   assertEq(failsAs[long]("1.5"), "the number 1.5 is not a whole number within a long's range")
   assertEq(failsAs[int]("\"3\""), "expected a number, found a string")
 
@@ -303,21 +374,32 @@ treeNonFinite()
   assertEq(json.toTree(TrPoint(inf, 2.0)), tree("{\"x\":null,\"y\":2.0}"))
   assertEq(s"${json.toTree(TrPoint(nan, 2.0))}", json.encode(TrPoint(nan, 2.0)))
 
-@test("an error from a subtree has the path from the subtree, and a message that reads without a line")
+@test(
+  "an error from a subtree has the path from the subtree, and a message that reads without a line"
+)
 subtreeErrors()
   val message = tree("{\"method\":\"open\",\"id\":1,\"params\":{\"textDocument\":{\"uri\":5}}}")
   val params = message.get("params").get
-  assertEq(failsAs[TrDocument]("{\"textDocument\":{\"uri\":5}}"), "textDocument.uri: expected a string, found a number")
+  assertEq(
+    failsAs[TrDocument]("{\"textDocument\":{\"uri\":5}}"),
+    "textDocument.uri: expected a string, found a number",
+  )
   assertEq(
     json.decode[TrDocument](params).err.map(e -> s"$e"),
-    Some("textDocument.uri: expected a string, found a number")
+    Some("textDocument.uri: expected a string, found a number"),
   )
   assertEq(
     json.decode[TrMessage](message).err.map(e -> s"$e"),
-    Some("params.textDocument.uri: expected a string, found a number")
+    Some("params.textDocument.uri: expected a string, found a number"),
   )
-  assertEq(json.decode[TrMessage](message).err.map(e -> e.pathText()), Some("params.textDocument.uri"))
-  assertEq(json.decode[TrUri](params.get("textDocument").get).err.map(e -> e.pathText()), Some("uri"))
+  assertEq(
+    json.decode[TrMessage](message).err.map(e -> e.pathText()),
+    Some("params.textDocument.uri"),
+  )
+  assertEq(
+    json.decode[TrUri](params.get("textDocument").get).err.map(e -> e.pathText()),
+    Some("uri"),
+  )
 
 @test("the error of a decoder reading a tree names what is missing, what was expected and where, with no line")
 errors()
@@ -325,9 +407,12 @@ errors()
   assertEq(failsAs[TrAddress]("{}"), "missing field \"street\"")
   assertEq(
     failsAs[TrPerson]("{\"full_name\":\"A\",\"age\":1,\"home\":{\"city\":\"c\"}}"),
-    "home: missing field \"street\""
+    "home: missing field \"street\"",
   )
-  assertEq(failsAs[TrAddress]("{\"street\":null,\"city\":\"c\"}"), "street: expected a string, found null")
+  assertEq(
+    failsAs[TrAddress]("{\"street\":null,\"city\":\"c\"}"),
+    "street: expected a string, found null",
+  )
   assertEq(failsAs[TrAddress]("[]"), "expected an object, found an array")
   assertEq(failsAs[TrAddress]("\"x\""), "expected an object, found a string")
   assertEq(failsAs[TrAddress]("null"), "expected an object, found null")
@@ -335,15 +420,21 @@ errors()
   assertEq(failsAs[Vector[int]]("[1,\"a\"]"), "[1]: expected a number, found a string")
   assertEq(
     failsAs[TrLists]("{\"v\":[],\"l\":[],\"nested\":[[{\"kind\":\"circle\",\"radius\":\"r\"}]]}"),
-    "nested[0][0].radius: expected a number, found a string"
+    "nested[0][0].radius: expected a number, found a string",
   )
-  assertEq(failsAs[TrAddress]("{\"street\":\"a\",\"street\":\"b\",\"city\":\"c\"}"), "duplicate field \"street\"")
+  assertEq(
+    failsAs[TrAddress]("{\"street\":\"a\",\"street\":\"b\",\"city\":\"c\"}"),
+    "duplicate field \"street\"",
+  )
   assertEq(failsAs[TrShape]("{\"kind\":\"blob\"}"), "kind: unknown variant \"blob\"")
-  assertEq(failsAs[TrShape]("{\"radius\":1.0,\"kind\":\"circle\"}"), "expected \"kind\" first, naming the variant")
+  assertEq(
+    failsAs[TrShape]("{\"radius\":1.0,\"kind\":\"circle\"}"),
+    "expected \"kind\" first, naming the variant",
+  )
   assertEq(failsAs[TrShape]("{}"), "expected \"kind\" first, naming the variant")
   assertEq(
     failsAs[TrMaps]("{\"byName\":{},\"byId\":{\"x\":\"v\"},\"big\":{}}"),
-    "byId.x: the key \"x\" is not a key of this map's type"
+    "byId.x: the key \"x\" is not a key of this map's type",
   )
   assertEq(failsAs[TrColor]("{\"type\":1}"), "type: expected a string, found a number")
 
@@ -351,26 +442,38 @@ errors()
 indexes()
   assertEq(
     failsAs[List[TrAddress]]("[{\"street\":\"s\",\"city\":\"c\"},{\"street\":1,\"city\":\"c\"}]"),
-    "[1].street: expected a string, found a number"
+    "[1].street: expected a string, found a number",
   )
-  assertEq(failsAs[Vector[Vector[int]]]("[[1],[2,\"x\"]]"), "[1][1]: expected a number, found a string")
-  assertEq(failsAs[HashMap[string, Vector[int]]]("{\"k\":[0,{}]}"), "k[1]: expected a number, found an object")
+  assertEq(
+    failsAs[Vector[Vector[int]]]("[[1],[2,\"x\"]]"),
+    "[1][1]: expected a number, found a string",
+  )
+  assertEq(
+    failsAs[HashMap[string, Vector[int]]]("{\"k\":[0,{}]}"),
+    "k[1]: expected a number, found an object",
+  )
 
 @test("a tree built by hand decodes, whatever order and shape its members come in")
 byHand()
   val built = Json.obj(
     ("full_name", Json.str("Ada")),
     ("age", Json.num(36)),
-    ("home", Json.obj(("city", Json.str("Springfield")), ("street", Json.str("1 Main"))))
+    ("home", Json.obj(("city", Json.str("Springfield")), ("street", Json.str("1 Main")))),
   )
-  assertEq(json.decode[TrPerson](built), Ok(TrPerson("Ada", 36, Some(TrAddress("1 Main", "Springfield")))))
+  assertEq(
+    json.decode[TrPerson](built),
+    Ok(TrPerson("Ada", 36, Some(TrAddress("1 Main", "Springfield")))),
+  )
   assertEq(json.decode[TrPerson](built), json.decode[TrPerson](s"$built"))
   assertEq(json.decode[Vector[int]](Json.arr(Json.num(1), Json.num(2))), Ok([1, 2]))
   assertEq(json.decode[Vector[int]](Json.arr()), Ok(Vector.empty[int]()))
   assertEq(json.decode[string](Json.str("")), Ok(""))
   val dup = Json.obj(("street", Json.str("a")), ("city", Json.str("c")), ("street", Json.str("b")))
   assertEq(json.decode[TrAddress](dup).err.map(e -> e.message), Some("duplicate field \"street\""))
-  assertEq(json.decode[TrAddress](Json.Null).err.map(e -> e.message), Some("expected an object, found null"))
+  assertEq(
+    json.decode[TrAddress](Json.Null).err.map(e -> e.message),
+    Some("expected an object, found null"),
+  )
 
 @test("a tree a program builds and a tree the package parses are the same value to a decoder")
 parsedEqualsBuilt()
@@ -390,7 +493,7 @@ readerEvents()
     "[]",
     "{}",
     "[[],{},[[]]]",
-    "{\"a\":{\"b\":[1,{\"c\":null}]},\"d\":[],\"e\":\"x\",\"a\":2}"
+    "{\"a\":{\"b\":[1,{\"c\":null}]},\"d\":[],\"e\":\"x\",\"a\":2}",
   ]
     assertEq(treeEvents(JsonReader.fromTree(tree(text))), treeEvents(JsonReader.fromString(text)))
   val r = JsonReader.fromTree(tree("[1]"))
@@ -443,7 +546,12 @@ oneValue()
 large()
   val items = Vector.tabulate(
     5000,
-    i -> TrItem(i, s"item$i", Vector.tabulate(i rem 4, k -> s"t$k"), TrPoint(real(i) / 4.0, real(-i)))
+    i -> TrItem(
+      i,
+      s"item$i",
+      Vector.tabulate(i rem 4, k -> s"t$k"),
+      TrPoint(real(i) / 4.0, real(-i)),
+    ),
   )
   val text = json.encode(items)
   val built = json.toTree(items)
@@ -464,7 +572,7 @@ large()
 @test("a deeply nested tree within the depth limit decodes through the recursive type")
 deepRecursive()
   var node = TrNode("leaf", [])
-  for i in 0 .. 200
+  for i in 0..200
     node = TrNode(s"n$i", [node])
   sameTree(node, json.encode(node))
 

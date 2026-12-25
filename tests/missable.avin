@@ -19,7 +19,7 @@ impl Missable for MsPort
 data MsServer(
     name: string,
     port: MsPort,
-    nick: Option[string]
+    nick: Option[string],
 ) derives JsonEncoder, JsonDecoder, CborEncoder, CborDecoder, TomlEncoder, TomlDecoder
 
 data MsName(name: string) derives JsonEncoder, CborEncoder, TomlEncoder
@@ -31,7 +31,10 @@ absentFields()
   val s = json.decode[MsServer]("{\"name\":\"web\"}").ok.get
   assertEq(s.port.n, 80)
   assertEq(s.nick, None)
-  assertEq(json.decode[MsServer]("{\"name\":\"web\",\"port\":{\"n\":443},\"nick\":\"w\"}").ok.get.port.n, 443)
+  assertEq(
+    json.decode[MsServer]("{\"name\":\"web\",\"port\":{\"n\":443},\"nick\":\"w\"}").ok.get.port.n,
+    443,
+  )
   assertEq(viaJson[Option[int]](), Some(None))
   assertEq(viaJson[int](), None)
   assertEq(viaJson[MsPort]().map(p -> p.n), Some(80))

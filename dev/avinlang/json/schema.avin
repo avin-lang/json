@@ -106,7 +106,8 @@ private class DefBuilder(private val id: FieldType, private val shape: TypeShape
   private var fields: Buffer[SchemaField] = Buffer()
 
 impl DefBuilder
-  field(key: string, schema: SchemaType, required: bool) = fields.addOne(SchemaField(key, schema, required))
+  field(key: string, schema: SchemaType, required: bool) =
+    fields.addOne(SchemaField(key, schema, required))
 
   finish(v: VariantShape)
     variants.addOne(SchemaVariant(nameOf(v), fields.toVector))
@@ -179,19 +180,20 @@ private typeMembers(s: SchemaType) -> Vector[(string, Json)] = s match
   IntType -> Vector(
     ("type", Json.Str("integer")),
     ("minimum", Json.num(-2147483647 - 1)),
-    ("maximum", Json.num(2147483647))
+    ("maximum", Json.num(2147483647)),
   )
   LongType ->
     Vector(
       ("type", Json.Str("integer")),
       ("minimum", Json.num(long(-9223372036854775807) - 1)),
-      ("maximum", Json.num(long(9223372036854775807)))
+      ("maximum", Json.num(long(9223372036854775807))),
     )
   IntegerType -> Vector(("type", Json.Str("integer")))
   RealType -> Vector(("type", Json.Str("number")))
   StringType -> Vector(("type", Json.Str("string")))
   FormatType(format) -> Vector(("type", Json.Str("string")), ("format", Json.Str(format)))
-  NullableType(of) -> Vector(("anyOf", Json.Arr(Vector(of.toJson(), Json.obj(("type", Json.Str("null")))))))
+  NullableType(of) ->
+    Vector(("anyOf", Json.Arr(Vector(of.toJson(), Json.obj(("type", Json.Str("null")))))))
   ArrayType(items) -> Vector(("type", Json.Str("array")), ("items", items.toJson()))
   MapType(values) -> Vector(("type", Json.Str("object")), ("additionalProperties", values.toJson()))
   RefType(name) -> Vector(("$ref", Json.Str("#/$defs/" + refFragment(name))))
@@ -206,12 +208,23 @@ private defJson(d: SchemaDef, closed: bool) -> Json
     d.tag match
       Some(tag) ->
         if v.fields.length > 0
-          alternatives.addOne(objectJson(Some((tag, Json.obj(("const", Json.Str(v.name))))), v.fields, closed))
+          alternatives.addOne(objectJson(
+            Some((tag, Json.obj(("const", Json.Str(v.name))))),
+            v.fields,
+            closed,
+          ))
         else if not bareDone
           bareDone = true
-          alternatives.addOne(objectJson(Some((tag, Json.obj(("enum", Json.Arr(bare))))), Vector(), closed))
+          alternatives.addOne(objectJson(
+            Some((tag, Json.obj(("enum", Json.Arr(bare))))),
+            Vector(),
+            closed,
+          ))
       None -> alternatives.addOne(objectJson(None, v.fields, closed))
-  if alternatives.length == 1 then alternatives(0) else Json.obj(("oneOf", Json.Arr(alternatives.toVector)))
+  if alternatives.length == 1
+    alternatives(0)
+  else
+    Json.obj(("oneOf", Json.Arr(alternatives.toVector)))
 
 // An object of the fields, after the tag where there is one; the tag is always required.
 private objectJson(tag: Option[(string, Json)], fields: Vector[SchemaField], closed: bool) -> Json
@@ -251,6 +264,7 @@ private refFragment(name: string) -> string
   out.text
 
 private fragmentByte(b: int) -> bool =
-  int('a') <= b <= int('z') or int('A') <= b <= int('Z') or int('0') <= b <= int('9') or "-._!$&'()*+,;=:@".indexOf(
-    char(b)
-  ) >= 0
+  int('a') <= b <= int('z')
+    or int('A') <= b <= int('Z')
+    or int('0') <= b <= int('9')
+    or "-._!$&'()*+,;=:@".indexOf(char(b)) >= 0
