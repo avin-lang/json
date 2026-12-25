@@ -27,7 +27,7 @@ data Customer(
     tags: Vector[string],
     orders: Vector[int],
     createdAt: string,
-    balance: long
+    balance: long,
 ) derives JsonEncoder, JsonDecoder
 
 data Wide(
@@ -70,7 +70,7 @@ data Wide(
     f36: int,
     f37: string,
     f38: int,
-    field39: bool
+    field39: bool,
 ) derives JsonEncoder, JsonDecoder
 
 // Every field renamed, as a type written for an API of snake-case names is.
@@ -94,7 +94,7 @@ data Renamed(
     @JsonKey("preferred_language") preferredLanguage: string,
     @JsonKey("time_zone") timeZone: string,
     @JsonKey("referral_code") referralCode: string,
-    @JsonKey("marketing_opt_in") marketingOptIn: bool
+    @JsonKey("marketing_opt_in") marketingOptIn: bool,
 ) derives JsonEncoder, JsonDecoder
 
 renamed(i: int) -> Renamed = Renamed(
@@ -117,7 +117,7 @@ renamed(i: int) -> Renamed = Renamed(
   "en",
   "UTC",
   s"R$i",
-  i rem 5 == 0
+  i rem 5 == 0,
 )
 
 // `text`, an array of objects, with each object's members in the order `order` gives for its count.
@@ -135,11 +135,15 @@ customer(i: int) -> Customer = Customer(
   i rem 3 != 0,
   real(i) * 0.25,
   if i rem 2 == 0 then Some(s"nick$i") else None,
-  Address(s"${i rem 900} Main Street", if i rem 2 == 0 then "Springfield" else "Shelbyville", 10000 + i rem 90000),
+  Address(
+    s"${i rem 900} Main Street",
+    if i rem 2 == 0 then "Springfield" else "Shelbyville",
+    10000 + i rem 90000,
+  ),
   ["alpha", "beta", s"tag${i rem 17}"],
   [i, i + 1, i + 2, i + 3],
   "2026-12-16T05:13:00Z",
-  long(i) * 1000003
+  long(i) * 1000003,
 )
 
 wide(i: int) -> Wide = Wide(
@@ -182,14 +186,14 @@ wide(i: int) -> Wide = Wide(
   i + 18,
   "o",
   i + 19,
-  i rem 2 == 0
+  i rem 2 == 0,
 )
 
 // The fastest and the median of `rounds` runs of `body`, in milliseconds.
 timed(label: string, rounds: int, body: () -> int)
   val times = Buffer[real]()
   var check = 0
-  for _ in 0 ..< rounds
+  for _ in 0..<rounds
     val start = time.monotonic()
     check = body()
     val took = time.monotonic() - start
@@ -202,32 +206,44 @@ main(args: Vector[string])
   val customers = json.encode(Vector.tabulate(10000, customer))
   val wides = json.encode(Vector.tabulate(2000, wide))
   println(s"customers: ${customers.byteLength} bytes, wide: ${wides.byteLength} bytes")
-  timed("typed 12 fields x 10000", rounds, () -> json.decode[Vector[Customer]](customers).ok.get.length)
+  timed(
+    "typed 12 fields x 10000",
+    rounds,
+    () -> json.decode[Vector[Customer]](customers).ok.get.length,
+  )
   timed("typed 40 fields x 2000", rounds, () -> json.decode[Vector[Wide]](wides).ok.get.length)
   val reversed = reorderedText(wides, n -> Vector.tabulate(n, i -> n - 1 - i))
   timed(
     "typed 40 fields x 2000, keys in reverse order",
     rounds,
-    () -> json.decode[Vector[Wide]](reversed).ok.get.length
+    () -> json.decode[Vector[Wide]](reversed).ok.get.length,
   )
   val shuffled = reorderedText(wides, n -> Vector.tabulate(n, i -> (i * 7 + 1) rem n))
   timed(
     "typed 40 fields x 2000, keys shuffled",
     rounds,
-    () -> json.decode[Vector[Wide]](shuffled).ok.get.length
+    () -> json.decode[Vector[Wide]](shuffled).ok.get.length,
   )
   val renames = json.encode(Vector.tabulate(5000, renamed))
   timed(
     "typed 20 renamed fields x 5000",
     rounds,
-    () -> json.decode[Vector[Renamed]](renames).ok.get.length
+    () -> json.decode[Vector[Renamed]](renames).ok.get.length,
   )
   val renamesShuffled = reorderedText(renames, n -> Vector.tabulate(n, i -> (i * 7 + 1) rem n))
   timed(
     "typed 20 renamed fields x 5000, keys shuffled",
     rounds,
-    () -> json.decode[Vector[Renamed]](renamesShuffled).ok.get.length
+    () -> json.decode[Vector[Renamed]](renamesShuffled).ok.get.length,
   )
-  timed("untyped parse of the 12-field text", rounds, () -> if json.parse(customers).isOk then 1 else 0)
+  timed(
+    "untyped parse of the 12-field text",
+    rounds,
+    () -> if json.parse(customers).isOk then 1 else 0,
+  )
   val tree = json.parse(customers).ok.get
-  timed("Json tree to 12-field records", rounds, () -> json.decode[Vector[Customer]](tree).ok.get.length)
+  timed(
+    "Json tree to 12-field records",
+    rounds,
+    () -> json.decode[Vector[Customer]](tree).ok.get.length,
+  )

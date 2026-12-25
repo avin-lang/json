@@ -58,7 +58,7 @@ rawUnicode()
   assertEq(read("\"\u{7f}\""), "\u{7f}")
   assertEq(
     read("\"\u{80}\u{7ff}\u{800}\u{ffff}\u{10000}\u{10ffff}\""),
-    "\u{80}\u{7ff}\u{800}\u{ffff}\u{10000}\u{10ffff}"
+    "\u{80}\u{7ff}\u{800}\u{ffff}\u{10000}\u{10ffff}",
   )
   assertEq(read("\"\u{2028}\u{2029}\""), "\u{2028}\u{2029}")
 
@@ -84,7 +84,9 @@ writing()
   assertEq(Json.Str("\u{2028}").render, "\"\u{2028}\"")
   assertEq(json.quote("say \"hi\"\n"), "\"say \\\"hi\\\"\\n\"")
 
-@test("the ASCII form escapes everything beyond ASCII, a character beyond U+FFFF as its surrogate pair")
+@test(
+  "the ASCII form escapes everything beyond ASCII, a character beyond U+FFFF as its surrogate pair"
+)
 writingAscii()
   assertEq(Json.Str("é").renderAscii, "\"\\u00e9\"")
   assertEq(Json.Str("日本").renderAscii, "\"\\u65e5\\u672c\"")
@@ -95,7 +97,7 @@ writingAscii()
   assertEq(Json.Str("\u{7f}").renderAscii, "\"\u{7f}\"")
   assertEq(
     Json.obj(("ключ", Json.str("значение"))).renderAscii,
-    "{\"\\u043a\\u043b\\u044e\\u0447\":\"\\u0437\\u043d\\u0430\\u0447\\u0435\\u043d\\u0438\\u0435\"}"
+    "{\"\\u043a\\u043b\\u044e\\u0447\":\"\\u0437\\u043d\\u0430\\u0447\\u0435\\u043d\\u0438\\u0435\"}",
   )
   assertEq(json.quote("é😀", true), "\"\\u00e9\\ud83d\\ude00\"")
 

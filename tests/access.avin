@@ -5,13 +5,19 @@ module tests
 import dev.avinlang.json
 import dev.avinlang.json.Json
 
-val sample: Json = json.parse(
-  "{\"id\": 7, \"name\": \"job\", \"ok\": true, \"none\": null, \"tags\": [\"a\", \"b\"], \"inner\": {\"x\": 1.5}}"
-).ok.get
+val sample: Json = json.parse("{\"id\": 7, \"name\": \"job\", \"ok\": true, \"none\": null, \"tags\": [\"a\", \"b\"], \"inner\": {\"x\": 1.5}}").ok.get
 
 @test("each accessor answers for its own kind of value and None for every other")
 accessorsByKind()
-  val values = [Json.Null, Json.Bool(true), Json.Long(1), Json.Real(1.5), Json.Str("s"), Json.arr(), Json.obj()]
+  val values = [
+    Json.Null,
+    Json.Bool(true),
+    Json.Long(1),
+    Json.Real(1.5),
+    Json.Str("s"),
+    Json.arr(),
+    Json.obj(),
+  ]
   assertEq(values.map(v -> v.isNull), [true, false, false, false, false, false, false])
   assertEq(values.map(v -> v.asBool.isDefined), [false, true, false, false, false, false, false])
   assertEq(values.map(v -> v.asLong.isDefined), [false, false, true, false, false, false, false])
@@ -63,7 +69,7 @@ making()
   assertEq(Json.obj(("a", Json.num(1)), ("b", Json.str("x"))).render, "{\"a\":1,\"b\":\"x\"}")
   assertEq(
     Json.arr(Json.num(1), Json.num(long(2)), Json.num(2.5), Json.Null, Json.Bool(false)).render,
-    "[1,2,2.5,null,false]"
+    "[1,2,2.5,null,false]",
   )
   assertEq(Json.obj().render, "{}")
   assertEq(Json.arr().render, "[]")
@@ -72,12 +78,10 @@ making()
   val items = [Json.num(1), Json.num(2)]
   assertEq(Json.arr(items*).render, "[1,2]")
   val pairs = Buffer[(string, Json)]()
-  for i in 0 ..< 3 do pairs.addOne((s"k$i", Json.num(i)))
+  for i in 0..<3 do pairs.addOne((s"k$i", Json.num(i)))
   assertEq(Json.Obj(pairs.toVector).render, "{\"k0\":0,\"k1\":1,\"k2\":2}")
 
-@test(
-  "with replaces a member in place, the last of duplicates, adds a new one at the end, and leaves a non-object alone"
-)
+@test("with replaces a member in place, the last of duplicates, adds a new one at the end, and leaves a non-object alone")
 withMembers()
   val o = Json.obj(("a", Json.num(1)), ("b", Json.num(2)))
   assertEq(o.with("a", Json.num(9)).render, "{\"a\":9,\"b\":2}")
@@ -124,7 +128,9 @@ inContainers()
   assertEq(maybe.map(j -> j.isNull), Some(true))
   val results: Vector[Result[Json, json.JsonError]] = ["1", "x", "[]"].map(t -> json.parse(t))
   assertEq(results.map(r -> r.isOk), [true, false, true])
-  val readers = ["{\"n\":1}", "{\"n\":2}"].map(t -> json.parse(t).ok.get).map(j -> () -> j("n").asLong.get)
+  val readers = ["{\"n\":1}", "{\"n\":2}"]
+    .map(t -> json.parse(t).ok.get)
+    .map(j -> () -> j("n").asLong.get)
   assertEq(readers.map(f -> f()), [long(1), long(2)])
   val nested: Vector[Vector[Json]] = [[Json.num(1)], [], [Json.str("x"), Json.Null]]
   assertEq(Json.Arr(nested.map(v -> Json.Arr(v))).render, "[[1],[],[\"x\",null]]")

@@ -9,15 +9,19 @@ import avin.math.Rational
 import avin.net.{IpAddress, Url}
 
 import avin.time.{
-  Date, DateTime, Duration, Instant, Period, Time, TimeParseError, Zoned, parseDate, parseDateTime, parseDuration,
-  parsePeriod, parseTime, parseTimestamp, parseZoned
+  Date, DateTime, Duration, Instant, Period, Time, TimeParseError, Zoned, parseDate, parseDateTime,
+  parseDuration, parsePeriod, parseTime, parseTimestamp, parseZoned
 }
 
 import avin.uuid.Uuid
 
 // The value `read` makes of the string that is the next value. `read` answers why a text is not
 // `what`, which the error gives after quoting the text.
-private readText[A](r: JsonReader, what: string, read: (string) -> Result[A, string]) -> Result[A, JsonError] =
+private readText[A](
+    r: JsonReader,
+    what: string,
+    read: (string) -> Result[A, string],
+) -> Result[A, JsonError] =
   r.next()? match
     StringValue(s) -> read(s).mapErr(why -> r.error(s"\"$s\" is not $what ($why)"))
     e -> Err(r.expected(what, e))
@@ -36,7 +40,8 @@ impl JsonEncoder for Date
 
 impl JsonDecoder for Date
   static jsonDecoderSchema(defs: SchemaDefs) -> SchemaType = FormatType("date")
-  static decode(r: JsonReader) -> Result[Date, JsonError] = readText(r, "a date", s -> parseDate(s).mapErr(reason))
+  static decode(r: JsonReader) -> Result[Date, JsonError] =
+    readText(r, "a date", s -> parseDate(s).mapErr(reason))
 
 impl JsonMapKey for Date
   jsonKey -> string = self.toString
@@ -117,7 +122,8 @@ impl JsonDecoder for Uuid
   static decode(r: JsonReader) -> Result[Uuid, JsonError] = readText(
     r,
     "a UUID",
-    s -> Uuid.parse(s).okOr("expected 32 hexadecimal digits in groups of 8, 4, 4, 4 and 12 apart by hyphens"),
+    s -> Uuid.parse(s)
+      .okOr("expected 32 hexadecimal digits in groups of 8, 4, 4, 4 and 12 apart by hyphens"),
   )
 
 impl JsonMapKey for Uuid
@@ -125,10 +131,11 @@ impl JsonMapKey for Uuid
   static fromJsonKey(key: string) -> Option[Uuid] = Uuid.parse(key)
 
 // An absolute URL. It may hold characters beyond ASCII, which JSON Schema's `uri` may not, so what is
-// written and read is an `iri`.
+// written and read is an `iri`. A user name and password are written as they are, which `toString`
+// would hide, so that what is written reads back as the same URL.
 impl JsonEncoder for Url
   static jsonEncoderSchema(defs: SchemaDefs) -> SchemaType = FormatType("iri")
-  encode(out: JsonWriter) = out.string(self.toString)
+  encode(out: JsonWriter) = out.string(self.href)
 
 impl JsonDecoder for Url
   static jsonDecoderSchema(defs: SchemaDefs) -> SchemaType = FormatType("iri")
@@ -143,7 +150,11 @@ impl JsonEncoder for IpAddress
 impl JsonDecoder for IpAddress
   static jsonDecoderSchema(defs: SchemaDefs) -> SchemaType = StringType
   static decode(r: JsonReader) -> Result[IpAddress, JsonError] =
-    readText(r, "an IP address", s -> IpAddress.parse(s).okOr("expected an address like 192.168.0.1 or ::1"))
+    readText(
+      r,
+      "an IP address",
+      s -> IpAddress.parse(s).okOr("expected an address like 192.168.0.1 or ::1"),
+    )
 
 // A `BigInt` and a `BigDecimal` are numbers, every digit written and every digit read, a decimal with
 // the places it has: `1.50` is not `1.5`.
@@ -170,11 +181,16 @@ impl JsonEncoder for Rational
 
 impl JsonDecoder for Rational
   static jsonDecoderSchema(defs: SchemaDefs) -> SchemaType = StringType
-  static decode(r: JsonReader) -> Result[Rational, JsonError] = readText(r, "a fraction", rationalOf)
+  static decode(r: JsonReader) -> Result[Rational, JsonError] =
+    readText(r, "a fraction", rationalOf)
 
-private rationalOf(text: string) -> Result[Rational, string] = Rational.parse(text, MaxExponent) match
+private rationalOf(text: string) -> Result[Rational, string] = Rational.parse(
+  text,
+  MaxExponent,
+) match
   Some(n) -> Ok(n)
-  None -> Err(if exponentTooFar(text) then farExponent else "expected a fraction like 1/3 or a decimal")
+  None ->
+    Err(if exponentTooFar(text) then farExponent else "expected a fraction like 1/3 or a decimal")
 
 // The furthest exponent read into a number of any size. Such a number is held as all its digits, so
 // without a limit a few characters of input, `1e2000000000`, would ask for gigabytes.

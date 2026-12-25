@@ -33,7 +33,7 @@ data Table17(
     k13: int,
     k14: int,
     k15: int,
-    k16: int
+    k16: int,
 ) derives JsonEncoder, JsonDecoder
 
 data Table60(
@@ -96,12 +96,18 @@ data Table60(
     f56: int,
     f57: int,
     f58: int,
-    f59: int
+    f59: int,
 ) derives JsonEncoder, JsonDecoder
 
 // `hjglkaj` and `wuwynvk` have one hash, 1346557454, and `fdybjdl` and `pcaohpn` another, -326275130,
 // so each pair shares its first slot in the table, and each name is told from its pair by its bytes.
-data TableCollide(hjglkaj: int, fdybjdl: int, other: int, wuwynvk: int, pcaohpn: int) derives JsonEncoder, JsonDecoder
+data TableCollide(
+    hjglkaj: int,
+    fdybjdl: int,
+    other: int,
+    wuwynvk: int,
+    pcaohpn: int,
+) derives JsonEncoder, JsonDecoder
 
 // Renamed fields, one renamed to another field's name, which it then takes, and one renamed to a name
 // that collides with another's.
@@ -111,11 +117,15 @@ data TableRenamed(
     x: int = 9,
     @JsonKey("hjglkaj") third: int,
     @JsonKey("wuwynvk") fourth: int,
-    fifth: int
+    fifth: int,
 ) derives JsonEncoder, JsonDecoder
 
 // An omitted field leaves its name to the next field that has it.
-data TableOmitShares(@JsonOmit a: int = 0, b: int, @JsonKey("a") c: int) derives JsonEncoder, JsonDecoder
+data TableOmitShares(
+    @JsonOmit a: int = 0,
+    b: int,
+    @JsonKey("a") c: int,
+) derives JsonEncoder, JsonDecoder
 
 // Decoded only from the threads of `keysFromThreads`, so its table is first built there.
 data TableThreads(
@@ -135,7 +145,7 @@ data TableThreads(
     t13: int,
     t14: int,
     t15: int,
-    t16: int
+    t16: int,
 ) derives JsonEncoder, JsonDecoder
 
 // An object whose member `order(k)` is `names(order(k))`, with the value `order(k) + 1`.
@@ -163,70 +173,97 @@ keysAllOutOfOrder()
   everyOrder[Table17]("Table17", Vector.tabulate(17, i -> s"k$i"))
   everyOrder[Table60]("Table60", Vector.tabulate(60, i -> s"f$i"))
   // Keys out of order written with escapes, so read from the scratch bytes.
-  assertEq(keyEverywhere[Table3]("{\"\\u0063\":3,\"\\u0062\":2,\"\\u0061\":1}"), "decoded Table3(1, 2, 3)")
   assertEq(
-    keyEverywhere[Table17](tableText(Vector.tabulate(17, i -> s"\\u006b$i"), Vector.tabulate(17, i -> 16 - i))),
-    s"decoded Table17(${Vector.tabulate(17, i -> i + 1).mkString(", ")})"
+    keyEverywhere[Table3]("{\"\\u0063\":3,\"\\u0062\":2,\"\\u0061\":1}"),
+    "decoded Table3(1, 2, 3)",
+  )
+  assertEq(
+    keyEverywhere[Table17](tableText(
+      Vector.tabulate(17, i -> s"\\u006b$i"),
+      Vector.tabulate(17, i -> 16 - i),
+    )),
+    s"decoded Table17(${Vector.tabulate(17, i -> i + 1).mkString(", ")})",
   )
   // Unknown keys among them, near the fields' names, are skipped.
   assertEq(
     keyEverywhere[Table3]("{\"cc\":9,\"c\":3,\"\":9,\"b\":2,\"B\":9,\"a\":1,\"ab\":9}"),
-    "decoded Table3(1, 2, 3)"
+    "decoded Table3(1, 2, 3)",
   )
   assertEq(keyResult[Table17]("{\"k16\":1,\"k17\":2}"), "missing field \"k0\" at line 1, column 17")
 
 @test("names of one hash each find their own field, in any order and however written")
 keysOfOneHash()
   val names = ["hjglkaj", "fdybjdl", "other", "wuwynvk", "pcaohpn"]
-  assertEq(keyEverywhere[TableCollide](tableText(names, [0, 1, 2, 3, 4])), "decoded TableCollide(1, 2, 3, 4, 5)")
-  assertEq(keyEverywhere[TableCollide](tableText(names, [4, 3, 2, 1, 0])), "decoded TableCollide(1, 2, 3, 4, 5)")
-  assertEq(keyEverywhere[TableCollide](tableText(names, [3, 0, 4, 1, 2])), "decoded TableCollide(1, 2, 3, 4, 5)")
   assertEq(
-    keyEverywhere[TableCollide]("{\"wuwyn\\u0076k\":4,\"pcaohpn\":5,\"h\\u006aglkaj\":1,\"other\":3,\"fdybjdl\":2}"),
-    "decoded TableCollide(1, 2, 3, 4, 5)"
+    keyEverywhere[TableCollide](tableText(names, [0, 1, 2, 3, 4])),
+    "decoded TableCollide(1, 2, 3, 4, 5)",
+  )
+  assertEq(
+    keyEverywhere[TableCollide](tableText(names, [4, 3, 2, 1, 0])),
+    "decoded TableCollide(1, 2, 3, 4, 5)",
+  )
+  assertEq(
+    keyEverywhere[TableCollide](tableText(names, [3, 0, 4, 1, 2])),
+    "decoded TableCollide(1, 2, 3, 4, 5)",
+  )
+  assertEq(
+    keyEverywhere[TableCollide](
+      "{\"wuwyn\\u0076k\":4,\"pcaohpn\":5,\"h\\u006aglkaj\":1,\"other\":3,\"fdybjdl\":2}"
+    ),
+    "decoded TableCollide(1, 2, 3, 4, 5)",
   )
   // One name of a pair given twice is a duplicate; the other is not.
   assertEq(
     keyResult[TableCollide]("{\"wuwynvk\":4,\"hjglkaj\":1,\"wuwynvk\":4}"),
-    "duplicate field \"wuwynvk\" at line 1, column 26"
+    "duplicate field \"wuwynvk\" at line 1, column 26",
   )
   assertEq(
     keyResult[TableCollide]("{\"pcaohpn\":5,\"fdybjdl\":2}"),
-    "missing field \"hjglkaj\" at line 1, column 25"
+    "missing field \"hjglkaj\" at line 1, column 25",
   )
 
 @test("a key renamed by @JsonKey finds its field out of order, and a field's own name renamed away finds none")
 keysRenamedOutOfOrder()
   assertEq(
-    keyEverywhere[TableRenamed]("{\"fifth\":6,\"wuwynvk\":5,\"hjglkaj\":4,\"x\":2,\"first-name\":1}"),
-    "decoded TableRenamed(1, 2, 9, 4, 5, 6)"
+    keyEverywhere[TableRenamed](
+      "{\"fifth\":6,\"wuwynvk\":5,\"hjglkaj\":4,\"x\":2,\"first-name\":1}"
+    ),
+    "decoded TableRenamed(1, 2, 9, 4, 5, 6)",
   )
   assertEq(
-    keyEverywhere[TableRenamed]("{\"hjglkaj\":4,\"first-name\":1,\"fifth\":6,\"x\":2,\"wuwynvk\":5}"),
-    "decoded TableRenamed(1, 2, 9, 4, 5, 6)"
+    keyEverywhere[TableRenamed](
+      "{\"hjglkaj\":4,\"first-name\":1,\"fifth\":6,\"x\":2,\"wuwynvk\":5}"
+    ),
+    "decoded TableRenamed(1, 2, 9, 4, 5, 6)",
   )
   // The names in the program are not keys: `first`, `third`, `fourth` are skipped.
   assertEq(
-    keyEverywhere[TableRenamed](
-      "{\"fourth\":0,\"fifth\":6,\"third\":0,\"wuwynvk\":5,\"first\":0,\"hjglkaj\":4,\"x\":2,\"first-name\":1}"
-    ),
-    "decoded TableRenamed(1, 2, 9, 4, 5, 6)"
+    keyEverywhere[TableRenamed]("{\"fourth\":0,\"fifth\":6,\"third\":0,\"wuwynvk\":5,\"first\":0,\"hjglkaj\":4,\"x\":2,\"first-name\":1}"),
+    "decoded TableRenamed(1, 2, 9, 4, 5, 6)",
   )
   // `x` names `second`, the first field with that name, so a second `x` is a duplicate of it.
   assertEq(
-    keyEverywhere[TableRenamed]("{\"fifth\":6,\"x\":2,\"hjglkaj\":4,\"x\":3,\"first-name\":1,\"wuwynvk\":5}"),
-    "duplicate field \"x\" at line 1, column 30"
+    keyEverywhere[TableRenamed](
+      "{\"fifth\":6,\"x\":2,\"hjglkaj\":4,\"x\":3,\"first-name\":1,\"wuwynvk\":5}"
+    ),
+    "duplicate field \"x\" at line 1, column 30",
   )
   assertEq(keyEverywhere[TableOmitShares]("{\"a\":2,\"b\":1}"), "decoded TableOmitShares(0, 1, 2)")
   assertEq(keyEverywhere[TableOmitShares]("{\"b\":1,\"a\":2}"), "decoded TableOmitShares(0, 1, 2)")
 
 @test("a key written twice out of order is an error at its second writing")
 keysDuplicateOutOfOrder()
-  assertEq(keyEverywhere[Table3]("{\"c\":3,\"a\":1,\"c\":4}"), "duplicate field \"c\" at line 1, column 14")
-  assertEq(keyEverywhere[Table3]("{\"b\":2,\"a\":1,\"b\":2}"), "duplicate field \"b\" at line 1, column 14")
+  assertEq(
+    keyEverywhere[Table3]("{\"c\":3,\"a\":1,\"c\":4}"),
+    "duplicate field \"c\" at line 1, column 14",
+  )
+  assertEq(
+    keyEverywhere[Table3]("{\"b\":2,\"a\":1,\"b\":2}"),
+    "duplicate field \"b\" at line 1, column 14",
+  )
   assertEq(
     keyEverywhere[Table3]("{\"c\":3,\"b\":2,\"\\u0063\":3,\"a\":1}"),
-    "duplicate field \"c\" at line 1, column 14"
+    "duplicate field \"c\" at line 1, column 14",
   )
   assertEq(keyEverywhere[Table2]("{\"b\":2,\"b\":2}"), "duplicate field \"b\" at line 1, column 8")
 
@@ -238,11 +275,12 @@ keysFromThreads()
   val stepped = tableText(names, Vector.tabulate(17, i -> (i * 7 + 1) rem 17))
   val right = Atomic(0)
   scope(s ->
-    for t in 0 ..< 12
+    for t in 0..<12
       s.spawn(() ->
         var good = 0
-        for _ in 0 ..< 20
-          if keyResult[TableThreads](if t rem 2 == 0 then reversed else stepped) == expected then good += 1
+        for _ in 0..<20
+          if keyResult[TableThreads](if t rem 2 == 0 then reversed
+            else stepped) == expected then good += 1
           if json.decode[TableThreads](json.parse(reversed).ok.get).isOk then good += 1
         right.add(good)))
   assertEq(right.load(), 12 * 40)

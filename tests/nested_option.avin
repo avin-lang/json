@@ -5,7 +5,11 @@ module tests
 // reached. It is written so, `None` the field left out, so what is written reads back. Anywhere but in
 // a field nothing can be absent, and `null` is `None`.
 import dev.avinlang.json
-import dev.avinlang.json.{Json, JsonDecoder, JsonEncoder, JsonError, JsonKey, JsonOmit, JsonOmitNone, JsonReader}
+
+import dev.avinlang.json.{
+  Json, JsonDecoder, JsonEncoder, JsonError, JsonKey, JsonOmit, JsonOmitNone, JsonReader
+}
+
 import dev.avinlang.json.{JsonSchema, JsonTag, JsonWriter, SchemaType}
 
 data NoAddress(street: string) derives JsonEncoder, JsonDecoder
@@ -14,7 +18,7 @@ data NoPatch(
     title: Option[Option[string]],
     @JsonKey("due-by") due: Option[Option[int]],
     home: Option[Option[NoAddress]],
-    done: Option[bool]
+    done: Option[bool],
 ) derives JsonEncoder, JsonDecoder
 
 data NoField[T](x: T) derives JsonEncoder, JsonDecoder
@@ -30,12 +34,12 @@ data NoAliased(a: NoChange[int], b: Option[NoText]) derives JsonEncoder, JsonDec
 data NoDefaults(
     a: Option[Option[int]] = None,
     b: Option[Option[int]] = Some(None),
-    c: Option[Option[int]] = Some(Some(3))
+    c: Option[Option[int]] = Some(Some(3)),
 ) derives JsonEncoder, JsonDecoder
 
 data NoMarked(
     @JsonOmitNone a: Option[Option[int]],
-    @JsonOmit b: Option[Option[int]] = Some(None)
+    @JsonOmit b: Option[Option[int]] = Some(None),
 ) derives JsonEncoder, JsonDecoder
 
 class NoAccount(val id: int, val nick: Option[Option[string]]) derives JsonEncoder, JsonDecoder
@@ -53,7 +57,10 @@ data NoPort(n: int) derives JsonEncoder, JsonDecoder
 impl Missable for NoPort
   static whenMissing -> Option[NoPort] = Some(NoPort(80))
 
-data NoListener(port: Option[NoPort], spare: Option[Option[NoPort]]) derives JsonEncoder, JsonDecoder
+data NoListener(
+    port: Option[NoPort],
+    spare: Option[Option[NoPort]],
+) derives JsonEncoder, JsonDecoder
 
 // A type whose own decoder reads `null` as one of its values.
 data NoLevel(n: int)
@@ -84,12 +91,18 @@ noBoth[A: JsonEncoder & JsonDecoder & Debug](a: A, text: string)
 @test("a field of an Option of an Option: absent is None, null is Some(None), a value is Some(Some(value))")
 noThreeAnswers()
   noBoth(NoPatch(None, None, None, Some(true)), "{\"done\":true}")
-  noBoth(NoPatch(Some(None), Some(None), Some(None), Some(true)), "{\"title\":null,\"due-by\":null,\"home\":null,\"done\":true}")
+  noBoth(
+    NoPatch(Some(None), Some(None), Some(None), Some(true)),
+    "{\"title\":null,\"due-by\":null,\"home\":null,\"done\":true}",
+  )
   noBoth(
     NoPatch(Some(Some("")), Some(Some(0)), Some(Some(NoAddress("s"))), Some(false)),
-    "{\"title\":\"\",\"due-by\":0,\"home\":{\"street\":\"s\"},\"done\":false}"
+    "{\"title\":\"\",\"due-by\":0,\"home\":{\"street\":\"s\"},\"done\":false}",
   )
-  noReads("{\"done\":null, \"due-by\" : null , \"other\":null}", NoPatch(None, Some(None), None, None))
+  noReads(
+    "{\"done\":null, \"due-by\" : null , \"other\":null}",
+    NoPatch(None, Some(None), None, None),
+  )
 
 @test("beside it, a plain Option field is None whether absent or null, and is written null")
 noPlainOption()
@@ -98,7 +111,9 @@ noPlainOption()
   assertEq(json.encode(NoPatch(None, None, None, None)), "{\"done\":null}")
   assertEq(json.encode(NoPatch(None, None, None, None), omitNone = true), "{}")
 
-@test("an Option of a type with a Missable answer of its own is not nested: null and absent are None")
+@test(
+  "an Option of a type with a Missable answer of its own is not nested: null and absent are None"
+)
 noMissableInside()
   noReads("{\"port\":null}", NoListener(None, None))
   noReads("{}", NoListener(None, None))
@@ -161,7 +176,10 @@ noMarks()
 noNotFields()
   noBoth[Vector[Option[Option[int]]]]([None, Some(Some(1))], "[null,1]")
   noReads[List[Option[Option[int]]]]("[null]", [None])
-  noBoth[TreeMap[string, Option[Option[int]]]](TreeMap(("a", None), ("b", Some(Some(2)))), "{\"a\":null,\"b\":2}")
+  noBoth[TreeMap[string, Option[Option[int]]]](
+    TreeMap(("a", None), ("b", Some(Some(2)))),
+    "{\"a\":null,\"b\":2}",
+  )
   noBoth[Option[Option[int]]](None, "null")
   noBoth[Option[Option[int]]](Some(Some(1)), "1")
   assertEq(json.encode[Option[Option[int]]](Some(None)), "null")
@@ -183,12 +201,15 @@ noOwnNull()
 noErrors()
   assertEq(
     json.decode[NoPatch]("{\"home\":{\"street\":1}}").err.map(e -> e.pathText()),
-    Some("home.street")
+    Some("home.street"),
   )
-  assertEq(json.decode[NoPatch]("{\"title\":1}").err.map(e -> e.message), Some("expected a string, found a number"))
+  assertEq(
+    json.decode[NoPatch]("{\"title\":1}").err.map(e -> e.message),
+    Some("expected a string, found a number"),
+  )
   assertEq(
     json.decode[NoPatch]("{\"title\":null,\"title\":null}").err.map(e -> e.message),
-    Some("duplicate field \"title\"")
+    Some("duplicate field \"title\""),
   )
   assert(json.decode[NoPatch]("{\"title\":nul}").isErr)
 
@@ -199,17 +220,17 @@ noRequired(s: JsonSchema, name: string) -> Vector[(string, bool)] =
 noSchemas()
   assertEq(
     noRequired(json.decoderSchema[NoPatch](), "tests.NoPatch"),
-    [("title", false), ("due-by", false), ("home", false), ("done", false)]
+    [("title", false), ("due-by", false), ("home", false), ("done", false)],
   )
   assertEq(
     noRequired(json.encoderSchema[NoPatch](), "tests.NoPatch"),
-    [("title", false), ("due-by", false), ("home", false), ("done", true)]
+    [("title", false), ("due-by", false), ("home", false), ("done", true)],
   )
   assertEq(
     noRequired(json.encoderSchema[NoListener](), "tests.NoListener"),
-    [("port", true), ("spare", false)]
+    [("port", true), ("spare", false)],
   )
   assertEq(
     json.encoderSchema[NoPatch]().definition("tests.NoPatch").get.variants(0).fields(0).schema,
-    SchemaType.NullableType(SchemaType.StringType)
+    SchemaType.NullableType(SchemaType.StringType),
   )

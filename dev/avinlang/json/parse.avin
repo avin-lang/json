@@ -45,18 +45,25 @@ impl Error for JsonError
 impl Display for JsonError
   display(out: Writer, spec: FormatSpec)
     val place = if path.isEmpty then "" else s"${pathText()}: "
-    out.writeField(if line == 0 then s"$place$message" else s"$place$message at line $line, column $column", spec)
+    out.writeField(
+      if line == 0 then s"$place$message" else s"$place$message at line $line, column $column",
+      spec,
+    )
 
 // How deeply arrays and objects may nest in the text `parse` reads unless it is told otherwise.
 val defaultMaxDepth: int = 512
 
 // The JSON value `text` writes, with nothing but white space around it, or the first thing wrong with
 // it. Arrays and objects may nest `maxDepth` deep, so a top-level array of arrays is two deep.
-parse(text: string, maxDepth: int = defaultMaxDepth) -> Result[Json, JsonError] = TextReader(text, maxDepth).document()
+parse(text: string, maxDepth: int = defaultMaxDepth) -> Result[Json, JsonError] =
+  TextReader(text, maxDepth).document()
 
 // As `parse(text)`, for text given as its UTF-8 bytes; bytes that are not UTF-8 are an error at the
 // first of them.
-parse(bytes: Array[byte], maxDepth: int = defaultMaxDepth) -> Result[Json, JsonError] = string.fromUtf8(bytes) match
+parse(
+    bytes: Array[byte],
+    maxDepth: int = defaultMaxDepth,
+) -> Result[Json, JsonError] = string.fromUtf8(bytes) match
   Ok(text) -> parse(text, maxDepth)
   Err(e) ->
     val offset = int(e.offset)
@@ -101,7 +108,10 @@ private class TextReader(text: string, maxDepth: int)
   private unexpected() -> string
     if at >= n then return "unexpected end of text"
     val c = text.charAt(at)
-    if int(c) < 0x20 or int(c) == 0x7f then s"unexpected control character U+${hex4(int(c))}" else s"unexpected '$c'"
+    if int(c) < 0x20 or int(c) == 0x7f
+      s"unexpected control character U+${hex4(int(c))}"
+    else
+      s"unexpected '$c'"
 
   private skipSpace()
     while at < n
@@ -118,7 +128,7 @@ private class TextReader(text: string, maxDepth: int)
       't' -> readWord("true", Bool(true))
       'f' -> readWord("false", Bool(false))
       'n' -> readWord("null", Null)
-      '-' | '0' .. '9' -> readNumber()
+      '-' | '0'..'9' -> readNumber()
       _ -> Err(fault(s"${unexpected()} where a value was expected"))
 
   private readWord(word: string, value: Json) -> Result[Json, JsonError]
@@ -134,11 +144,14 @@ private class TextReader(text: string, maxDepth: int)
     Err(fault(s"unexpected word '${text.slice(at, end)}' where a value was expected"))
 
   private isWordChar(c: char) -> bool = c match
-    'a' .. 'z' | 'A' .. 'Z' | '0' .. '9' | '_' -> true
+    'a'..'z' | 'A'..'Z' | '0'..'9' | '_' -> true
     _ -> false
 
   private nested(depth: int) -> Result[unit, JsonError]
-    if depth > maxDepth then Err(fault(s"arrays and objects nested more than $maxDepth deep")) else Ok(())
+    if depth > maxDepth
+      Err(fault(s"arrays and objects nested more than $maxDepth deep"))
+    else
+      Ok(())
 
   private readArray(depth: int) -> Result[Json, JsonError]
     nested(depth)?
@@ -152,7 +165,8 @@ private class TextReader(text: string, maxDepth: int)
       skipSpace()
       items.addOne(readValue(depth)?)
       skipSpace()
-      if at >= n then return Err(fault("unexpected end of text in an array, where ',' or ']' was expected"))
+      if at >= n
+        return Err(fault("unexpected end of text in an array, where ',' or ']' was expected"))
       peek() match
         ',' ->
           at += 1
@@ -174,18 +188,19 @@ private class TextReader(text: string, maxDepth: int)
     loop
       skipSpace()
       if at >= n or peek() != '"'
-        if at < n and peek() == '}' and members.length > 0 then return Err(fault("unexpected '}' after ',' in an object"))
+        if at < n and peek() == '}' and members.length > 0
+          return Err(fault("unexpected '}' after ',' in an object"))
         return Err(fault(s"${unexpected()} where an object's key was expected"))
       val key = readString()?
       skipSpace()
-      if at >= n or peek() != ':' then return Err(
-        fault(s"${unexpected()} after an object's key, where ':' was expected")
-      )
+      if at >= n or peek() != ':'
+        return Err(fault(s"${unexpected()} after an object's key, where ':' was expected"))
       at += 1
       skipSpace()
       members.addOne((key, readValue(depth)?))
       skipSpace()
-      if at >= n then return Err(fault("unexpected end of text in an object, where ',' or '}' was expected"))
+      if at >= n
+        return Err(fault("unexpected end of text in an object, where ',' or '}' was expected"))
       peek() match
         ',' -> at += 1
         '}' ->
@@ -217,9 +232,8 @@ private class TextReader(text: string, maxDepth: int)
         if run < at then out.write(text.slice(run, at))
         at += 1
         return Ok(out.text)
-      if b < 0x20 then return Err(
-        fault(s"unexpected control character U+${hex4(b)} in a string, which must be written as an escape")
-      )
+      if b < 0x20
+        return Err(fault(s"unexpected control character U+${hex4(b)} in a string, which must be written as an escape"))
       if b == int('\\')
         if run < at then out.write(text.slice(run, at))
         readEscape(out)?
@@ -254,14 +268,13 @@ private class TextReader(text: string, maxDepth: int)
           val low = readUnit()?
           if not (0xdc00 <= low <= 0xdfff)
             at -= 12
-            return Err(
-              fault(s"a high surrogate \\u${hex4(code)} followed by \\u${hex4(low)}, which is not a low surrogate")
-            )
+            return Err(fault(s"a high surrogate \\u${hex4(code)} followed by \\u${hex4(low)}, which is not a low surrogate"))
           out.writeChar(char(0x10000 + ((code - 0xd800) << 10) + (low - 0xdc00)))
         else
           out.writeChar(char(code))
         return Ok(())
-      _ -> return Err(fault(s"${unexpected()} after '\\' in a string, where an escape was expected"))
+      _ ->
+        return Err(fault(s"${unexpected()} after '\\' in a string, where an escape was expected"))
     at += 1
     Ok(())
 
@@ -273,10 +286,12 @@ private class TextReader(text: string, maxDepth: int)
     while k < 4
       if at >= n then return Err(fault("unexpected end of text in a \\u escape"))
       val digit = peek() match
-        '0' .. '9' -> int(peek()) - int('0')
-        'a' .. 'f' -> int(peek()) - int('a') + 10
-        'A' .. 'F' -> int(peek()) - int('A') + 10
-        _ -> return Err(fault(s"${unexpected()} in a \\u escape, where a hexadecimal digit was expected"))
+        '0'..'9' -> int(peek()) - int('0')
+        'a'..'f' -> int(peek()) - int('a') + 10
+        'A'..'F' -> int(peek()) - int('A') + 10
+        _ -> return Err(
+          fault(s"${unexpected()} in a \\u escape, where a hexadecimal digit was expected")
+        )
       code = code * 16 + digit
       at += 1
       k += 1
@@ -287,9 +302,8 @@ private class TextReader(text: string, maxDepth: int)
     val start = at
     val negative = peek() == '-'
     if negative then at += 1
-    if at >= n or not ('0' <= peek() <= '9') then return Err(
-      fault(s"${unexpected()} in a number, where a digit was expected")
-    )
+    if at >= n or not ('0' <= peek() <= '9')
+      return Err(fault(s"${unexpected()} in a number, where a digit was expected"))
     val least = long(-9223372036854775807) - 1
     // The value builds on the negative side, which holds every `long` including the least.
     var acc: long = 0
@@ -303,24 +317,25 @@ private class TextReader(text: string, maxDepth: int)
       while at < n and '0' <= peek() <= '9'
         val digit = long(int(peek()) - int('0'))
         if fits
-          if acc < least / 10 or acc * 10 < least + digit then fits = false else acc = acc * 10 - digit
+          if acc < least / 10 or acc * 10 < least + digit
+            fits = false
+          else
+            acc = acc * 10 - digit
         at += 1
     var whole = true
     if at < n and peek() == '.'
       whole = false
       at += 1
-      if at >= n or not ('0' <= peek() <= '9') then return Err(
-        fault(s"${unexpected()} after a number's '.', where a digit was expected")
-      )
+      if at >= n or not ('0' <= peek() <= '9')
+        return Err(fault(s"${unexpected()} after a number's '.', where a digit was expected"))
       while at < n and '0' <= peek() <= '9'
         at += 1
     if at < n and (peek() == 'e' or peek() == 'E')
       whole = false
       at += 1
       if at < n and (peek() == '+' or peek() == '-') then at += 1
-      if at >= n or not ('0' <= peek() <= '9') then return Err(
-        fault(s"${unexpected()} in a number's exponent, where a digit was expected")
-      )
+      if at >= n or not ('0' <= peek() <= '9')
+        return Err(fault(s"${unexpected()} in a number's exponent, where a digit was expected"))
       while at < n and '0' <= peek() <= '9'
         at += 1
     if whole and fits

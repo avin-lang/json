@@ -15,7 +15,7 @@ data Index(
     nested: Map[string, Map[int, Vector[int]]],
     rows: Vector[Map[string, int]],
     maybe: Option[Map[string, int]],
-    extra: Map[string, int] = {"d": 4}
+    extra: Map[string, int] = {"d": 4},
 ) derives JsonEncoder, JsonDecoder
 
 // The error decoding `text` as an `A`, or "decoded" where it reads.
@@ -68,7 +68,7 @@ mapShapes()
   assertEq(bare.extra.get("d"), Some(4))
   assertEq(
     json.encode(Index({}, {}, {}, [], None)),
-    "{\"byId\":{},\"big\":{},\"nested\":{},\"rows\":[],\"maybe\":null,\"extra\":{\"d\":4}}"
+    "{\"byId\":{},\"big\":{},\"nested\":{},\"rows\":[],\"maybe\":null,\"extra\":{\"d\":4}}",
   )
   assertEq(json.decode[Option[Map[string, int]]]("null").ok.get is None, true)
   assertEq(json.decode[Vector[Map[string, int]]]("[{\"a\":1}]").ok.get.length, 1)
@@ -77,12 +77,18 @@ mapShapes()
 mapErrors()
   assertEq(
     mapFailure[Index]("{\"byId\":{\"1\":\"a\",\"x\":\"b\"},\"big\":{},\"nested\":{},\"rows\":[]}"),
-    "byId.x: the key \"x\" is not a key of this map's type at line 1, column 18"
+    "byId.x: the key \"x\" is not a key of this map's type at line 1, column 18",
   )
   assertEq(
     mapFailure[Tally]("{\"counts\":{\"a\":1,\"b\":\"x\"}}"),
-    "counts.b: expected a number, found a string at line 1, column 22"
+    "counts.b: expected a number, found a string at line 1, column 22",
   )
-  assertEq(mapFailure[Tally]("{\"counts\":[1]}"), "counts: expected an object, found an array at line 1, column 11")
+  assertEq(
+    mapFailure[Tally]("{\"counts\":[1]}"),
+    "counts: expected an object, found an array at line 1, column 11",
+  )
   assertEq(mapFailure[Tally]("{}"), "missing field \"counts\" at line 1, column 2")
-  assertEq(mapFailure[Map[string, int]]("{\"a\":1} x"), mapFailure[HashMap[string, int]]("{\"a\":1} x"))
+  assertEq(
+    mapFailure[Map[string, int]]("{\"a\":1} x"),
+    mapFailure[HashMap[string, int]]("{\"a\":1} x"),
+  )

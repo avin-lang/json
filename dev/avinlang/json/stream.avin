@@ -72,7 +72,11 @@ private object NoInput: Reader
 
 // An array or object of a tree being read as events: its elements or members, how many have been
 // given, and for an object whether the next event is the value of the member just named.
-private class TreeFrame(val isObject: bool, val items: Vector[Json], val members: Vector[(string, Json)])
+private class TreeFrame(
+    val isObject: bool,
+    val items: Vector[Json],
+    val members: Vector[(string, Json)],
+)
   var at = 0
   var onValue = false
 
@@ -90,7 +94,7 @@ class JsonReader(
     private val source: Reader,
     private val maxDepth: int,
     private var chunk: Array[byte],
-    private val tree: Option[Json] = None
+    private val tree: Option[Json] = None,
 )
   // For a reader of a tree: the arrays and objects it is inside, and whether the root was given.
   private val frames = Buffer[TreeFrame]()
@@ -164,7 +168,8 @@ class JsonReader(
     Ok(EndArray) ->
       next()?
       Ok(false)
-    Ok(EndOfText | EndObject | MemberName(_)) -> Err(expected("an element or the end of an array", next()?))
+    Ok(EndOfText | EndObject | MemberName(_)) ->
+      Err(expected("an element or the end of an array", next()?))
     Ok(_) -> Ok(true)
     // A number no `real` holds is an element, which `readBigInt` and `readBigDecimal` read.
     Err(e) -> if beyondReal then Ok(true) else Err(e)
@@ -276,7 +281,10 @@ class JsonReader(
     if BigInt.parse(text) is Some(n) then return Ok(n)
     val n = decimalOf(text)?
     val whole = n.toBigInt
-    if BigDecimal(whole) == n then Ok(whole) else Err(error(s"the number $text is not a whole number"))
+    if BigDecimal(whole) == n
+      Ok(whole)
+    else
+      Err(error(s"the number $text is not a whole number"))
 
   // The next value as a decimal of any size, read from its digits, with the places they have: `1.50`
   // has two.
@@ -284,7 +292,10 @@ class JsonReader(
 
   // The number `text`, as `numberText` gives it, writes. One from text is refused only for its exponent,
   // and one from a tree, which is a `long` or a `real`, only where it is a NaN or an infinity.
-  private decimalOf(text: string) -> Result[BigDecimal, JsonError] = BigDecimal.parse(text, MaxExponent) match
+  private decimalOf(text: string) -> Result[
+    BigDecimal,
+    JsonError,
+  ] = BigDecimal.parse(text, MaxExponent) match
     Some(n) -> Ok(n)
     None if tree.isDefined -> Err(error(s"the number $text is not finite"))
     None -> Err(error(s"the number $text cannot be read: $farExponent"))
@@ -301,7 +312,8 @@ class JsonReader(
         LongValue(0)
     val text = found match
       LongValue(n) -> if tree.isDefined then n.toString else string.fromUtf8Lossy(scratch.toArray())
-      RealValue(x) -> if tree.isDefined then s"${Real(x)}" else string.fromUtf8Lossy(scratch.toArray())
+      RealValue(x) ->
+        if tree.isDefined then s"${Real(x)}" else string.fromUtf8Lossy(scratch.toArray())
       _ -> return Err(expected("a number", next()?))
     peeked = None
     Ok(text)
@@ -343,7 +355,8 @@ class JsonReader(
     EndOfText -> Ok(())
     e -> Err(expected("the end of the text", e))
 
-  private expected(what: string, found: JsonEvent) -> JsonError = error(s"expected $what, found ${found.describe()}")
+  private expected(what: string, found: JsonEvent) -> JsonError =
+    error(s"expected $what, found ${found.describe()}")
 
   private valueFrom(event: JsonEvent) -> Result[Json, JsonError] = event match
     StartArray ->
@@ -435,7 +448,8 @@ class JsonReader(
       if b == int(']') then return close()
       return value()
     if state == ArrayNext
-      if b < 0 then return Err(fault("unexpected end of text in an array, where ',' or ']' was expected"))
+      if b < 0
+        return Err(fault("unexpected end of text in an array, where ',' or ']' was expected"))
       if b == int(',')
         take()
         skipSpace()
@@ -447,7 +461,8 @@ class JsonReader(
     if state == ObjectFirst
       if b == int('}') then return close()
       return member(false)
-    if b < 0 then return Err(fault("unexpected end of text in an object, where ',' or '}' was expected"))
+    if b < 0
+      return Err(fault("unexpected end of text in an object, where ',' or '}' was expected"))
     if b == int(',')
       take()
       skipSpace()
@@ -460,7 +475,8 @@ class JsonReader(
   private member(afterComma: bool) -> Result[JsonEvent, JsonError]
     val b = peekByte()
     if b != int('"')
-      if afterComma and b == int('}') then return Err(fault("unexpected '}' after ',' in an object"))
+      if afterComma and b == int('}')
+        return Err(fault("unexpected '}' after ',' in an object"))
       return Err(unexpectedFault("where an object's key was expected"))
     val event = if nameInPlace
       scanText()?
@@ -469,7 +485,8 @@ class JsonReader(
     else
       MemberName(readText()?)
     skipSpace()
-    if peekByte() != int(':') then return Err(unexpectedFault("after an object's key, where ':' was expected"))
+    if peekByte() != int(':')
+      return Err(unexpectedFault("after an object's key, where ':' was expected"))
     take()
     state = MemberValue
     Ok(event)
@@ -488,11 +505,12 @@ class JsonReader(
       't' -> word("true", BoolValue(true))
       'f' -> word("false", BoolValue(false))
       'n' -> word("null", NullValue)
-      '-' | '0' .. '9' -> number()
+      '-' | '0'..'9' -> number()
       _ -> Err(unexpectedFault("where a value was expected"))
 
   private openContainer(isObject: bool) -> Result[JsonEvent, JsonError]
-    if open.length >= maxDepth then return Err(fault(s"arrays and objects nested more than $maxDepth deep"))
+    if open.length >= maxDepth
+      return Err(fault(s"arrays and objects nested more than $maxDepth deep"))
     take()
     open.addOne(isObject)
     state = if isObject then ObjectFirst else ArrayFirst
@@ -529,10 +547,12 @@ class JsonReader(
     while peekByte() >= 0 and isWordByte(peekByte())
       scratch.addOne(chunk(pos))
       take()
-    Err(faultAtMark(s"unexpected word '${string.fromUtf8Lossy(scratch.toArray())}' where a value was expected"))
+    Err(faultAtMark(
+      s"unexpected word '${string.fromUtf8Lossy(scratch.toArray())}' where a value was expected"
+    ))
 
   private isWordByte(b: int) -> bool = char(b) match
-    'a' .. 'z' | 'A' .. 'Z' | '0' .. '9' | '_' -> true
+    'a'..'z' | 'A'..'Z' | '0'..'9' | '_' -> true
     _ -> false
 
   // A number at `pos`: a `LongValue` when it is a whole number that fits a `long`, and a
@@ -545,7 +565,8 @@ class JsonReader(
     scratch.clear()
     val negative = peekByte() == int('-')
     if negative then keep()
-    if not isDigit(peekByte()) then return Err(unexpectedFault("in a number, where a digit was expected"))
+    if not isDigit(peekByte())
+      return Err(unexpectedFault("in a number, where a digit was expected"))
     val least = long(-9223372036854775807) - 1
     // The value builds on the negative side, which holds every `long` including the least.
     var acc: long = 0
@@ -558,20 +579,25 @@ class JsonReader(
       while isDigit(peekByte())
         val digit = long(peekByte() - int('0'))
         if fits
-          if acc < least / 10 or acc * 10 < least + digit then fits = false else acc = acc * 10 - digit
+          if acc < least / 10 or acc * 10 < least + digit
+            fits = false
+          else
+            acc = acc * 10 - digit
         keep()
     var whole = true
     if peekByte() == int('.')
       whole = false
       keep()
-      if not isDigit(peekByte()) then return Err(unexpectedFault("after a number's '.', where a digit was expected"))
+      if not isDigit(peekByte())
+        return Err(unexpectedFault("after a number's '.', where a digit was expected"))
       while isDigit(peekByte())
         keep()
     if peekByte() == int('e') or peekByte() == int('E')
       whole = false
       keep()
       if peekByte() == int('+') or peekByte() == int('-') then keep()
-      if not isDigit(peekByte()) then return Err(unexpectedFault("in a number's exponent, where a digit was expected"))
+      if not isDigit(peekByte())
+        return Err(unexpectedFault("in a number's exponent, where a digit was expected"))
       while isDigit(peekByte())
         keep()
     afterValue()
@@ -581,7 +607,12 @@ class JsonReader(
     val digits = string.fromUtf8Lossy(scratch.toArray())
     if digits.toRealOption is Some(x) then return Ok(RealValue(x))
     beyondReal = true
-    Err(JsonError(s"the number $digits is too large for a real", startLine, startColumn, startOffset))
+    Err(JsonError(
+      s"the number $digits is too large for a real",
+      startLine,
+      startColumn,
+      startOffset,
+    ))
 
   private isDigit(b: int) -> bool = int('0') <= b <= int('9')
 
@@ -695,9 +726,8 @@ class JsonReader(
   private unicodeEscape() -> Result[unit, JsonError]
     take()
     val code = hexUnit()?
-    if 0xdc00 <= code <= 0xdfff then return Err(
-      faultAtMark(s"a lone low surrogate \\u${hex4(code)}, which no character is")
-    )
+    if 0xdc00 <= code <= 0xdfff
+      return Err(faultAtMark(s"a lone low surrogate \\u${hex4(code)}, which no character is"))
     if 0xd800 <= code <= 0xdbff
       ensure(2)
       if available() < 2 or chunk(pos) != byte(0x5c) or chunk(pos + 1) != byte(0x75)
@@ -706,9 +736,7 @@ class JsonReader(
       take()
       val low = hexUnit()?
       if not (0xdc00 <= low <= 0xdfff)
-        return Err(
-          faultAtMark(s"a high surrogate \\u${hex4(code)} followed by \\u${hex4(low)}, which is not a low surrogate")
-        )
+        return Err(faultAtMark(s"a high surrogate \\u${hex4(code)} followed by \\u${hex4(low)}, which is not a low surrogate"))
       keepChar(char(0x10000 + ((code - 0xd800) << 10) + (low - 0xdc00)))
     else
       keepChar(char(code))
@@ -722,9 +750,9 @@ class JsonReader(
       val b = peekByte()
       if b < 0 then return Err(fault("unexpected end of text in a \\u escape"))
       val digit = char(b) match
-        '0' .. '9' -> b - int('0')
-        'a' .. 'f' -> b - int('a') + 10
-        'A' .. 'F' -> b - int('A') + 10
+        '0'..'9' -> b - int('0')
+        'a'..'f' -> b - int('a') + 10
+        'A'..'F' -> b - int('A') + 10
         _ -> return Err(unexpectedFault("in a \\u escape, where a hexadecimal digit was expected"))
       code = code * 16 + digit
       take()
@@ -803,7 +831,12 @@ class JsonReader(
         more
       Err(e) ->
         ended = true
-        readFailure = Some(JsonError(s"the text could not be read: ${e.message}", line, column, base + long(pos)))
+        readFailure = Some(JsonError(
+          s"the text could not be read: ${e.message}",
+          line,
+          column,
+          base + long(pos),
+        ))
         Array.empty[byte]()
 
   private markToken()
@@ -818,7 +851,8 @@ class JsonReader(
 
   private fault(message: string) -> JsonError = JsonError(message, line, column, base + long(pos))
 
-  private faultAtMark(message: string) -> JsonError = JsonError(message, markLine, markColumn, markOffset)
+  private faultAtMark(message: string) -> JsonError =
+    JsonError(message, markLine, markColumn, markOffset)
 
   // The fault of what stands at `pos` where it does not belong: the end of the text, a control
   // character or the character itself, followed by `context`; bytes that are not UTF-8 are that
@@ -826,7 +860,8 @@ class JsonReader(
   private unexpectedFault(context: string) -> JsonError
     val b = peekByte()
     if b < 0 then return fault(s"unexpected end of text $context")
-    if b < 0x20 or b == 0x7f then return fault(s"unexpected control character U+${hex4(b)} $context")
+    if b < 0x20 or b == 0x7f
+      return fault(s"unexpected control character U+${hex4(b)} $context")
     if b < 0x80 then return fault(s"unexpected '${char(b)}' $context")
     val n = sequenceLength(b)
     ensure(n)
@@ -838,7 +873,7 @@ object JsonReader
   // and objects may nest `maxDepth` deep, as in `parse`.
   fromReader(
       source: Reader,
-      maxDepth: int = defaultMaxDepth
+      maxDepth: int = defaultMaxDepth,
   ) -> JsonReader = JsonReader(source, maxDepth, Array.empty[byte]())
 
   // A reader of `text`.
@@ -851,4 +886,5 @@ object JsonReader
     JsonReader(NoInput, maxDepth, Array.empty[byte](), Some(tree))
 
   // A reader of text given as its UTF-8 bytes.
-  fromBytes(bytes: Array[byte], maxDepth: int = defaultMaxDepth) -> JsonReader = JsonReader(NoInput, maxDepth, bytes)
+  fromBytes(bytes: Array[byte], maxDepth: int = defaultMaxDepth) -> JsonReader =
+    JsonReader(NoInput, maxDepth, bytes)

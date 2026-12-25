@@ -18,9 +18,17 @@ data KeyPrefixes(na: int, name: int, names: int) derives JsonEncoder, JsonDecode
 
 data KeyOneOff(ab: int, ac: int, bc: int) derives JsonEncoder, JsonDecoder
 
-data KeyIntl(@JsonKey("ключ") key: int, @JsonKey("é") e: int, @JsonKey("😀") smile: int) derives JsonEncoder, JsonDecoder
+data KeyIntl(
+    @JsonKey("ключ") key: int,
+    @JsonKey("é") e: int,
+    @JsonKey("😀") smile: int,
+) derives JsonEncoder, JsonDecoder
 
-data KeyOptional(first: Option[int], second: Option[string], third: int = 3) derives JsonEncoder, JsonDecoder
+data KeyOptional(
+    first: Option[int],
+    second: Option[string],
+    third: int = 3,
+) derives JsonEncoder, JsonDecoder
 
 data KeyRequired(only: int) derives JsonEncoder, JsonDecoder
 
@@ -29,7 +37,11 @@ data KeyOmitted(shown: int, @JsonOmit hidden: string = "kept") derives JsonEncod
 // Two fields under one key: the key names the first of them, and so the second is never read.
 data KeyShared(a: int, @JsonKey("a") b: int = 5) derives JsonEncoder, JsonDecoder
 
-data KeyRenamedShared(@JsonKey("x") a: int, @JsonKey("x") b: int = 6, c: int = 7) derives JsonEncoder, JsonDecoder
+data KeyRenamedShared(
+    @JsonKey("x") a: int,
+    @JsonKey("x") b: int = 6,
+    c: int = 7,
+) derives JsonEncoder, JsonDecoder
 
 @JsonTag("kind")
 data KeyShape derives JsonEncoder, JsonDecoder
@@ -50,35 +62,58 @@ keyEverywhere[A: JsonDecoder & Display](text: string) -> string
   val fromTree = json.decode[A](tree) match
     Ok(a) -> s"decoded $a"
     Err(e) -> s"${e.message}"
-  if whole.startsWith("decoded") and fromTree != whole then return s"$whole; from the tree $fromTree"
+  if whole.startsWith("decoded") and fromTree != whole
+    return s"$whole; from the tree $fromTree"
   whole
 
 @test("a key written with escapes names the field its characters name")
 keysWithEscapes()
   assertEq(
     keyEverywhere[KeyPrefixes]("{\"n\\u0061me\":2,\"\\u006ea\":1,\"name\\u0073\":3}"),
-    "decoded KeyPrefixes(1, 2, 3)"
+    "decoded KeyPrefixes(1, 2, 3)",
   )
   assertEq(
     keyEverywhere[KeyPrefixes]("{\"\\u006e\\u0061\\u006d\\u0065\":2,\"na\":1,\"names\":3}"),
-    "decoded KeyPrefixes(1, 2, 3)"
+    "decoded KeyPrefixes(1, 2, 3)",
   )
-  assertEq(keyEverywhere[KeyOneOff]("{\"a\\u0062\":1,\"\\u0061c\":2,\"b\\u0063\":3}"), "decoded KeyOneOff(1, 2, 3)")
+  assertEq(
+    keyEverywhere[KeyOneOff]("{\"a\\u0062\":1,\"\\u0061c\":2,\"b\\u0063\":3}"),
+    "decoded KeyOneOff(1, 2, 3)",
+  )
   // An escape that writes another character names another field, or none.
   assertEq(keyResult[KeyOneOff]("{\"a\\u0063\":2,\"ab\":1,\"bc\":3}"), "decoded KeyOneOff(1, 2, 3)")
-  assertEq(keyResult[KeyOneOff]("{\"ab\\u0000\":9,\"ab\":1,\"ac\":2,\"bc\":3}"), "decoded KeyOneOff(1, 2, 3)")
-  assertEq(keyResult[KeyRequired]("{\"onl\\u0079\":1}"), "decoded KeyRequired(1)")
-  assertEq(keyResult[KeyRequired]("{\"\\\"only\\\"\":1}"), "missing field \"only\" at line 1, column 14")
-
-@test("a key that is a prefix of a field's name, or has one as its prefix, names no field but its own")
-keysThatArePrefixes()
-  assertEq(keyEverywhere[KeyPrefixes]("{\"names\":3,\"na\":1,\"name\":2}"), "decoded KeyPrefixes(1, 2, 3)")
   assertEq(
-    keyEverywhere[KeyPrefixes]("{\"n\":0,\"nam\":0,\"na\":1,\"namesake\":0,\"name\":2,\"names\":3,\"\":0}"),
-    "decoded KeyPrefixes(1, 2, 3)"
+    keyResult[KeyOneOff]("{\"ab\\u0000\":9,\"ab\":1,\"ac\":2,\"bc\":3}"),
+    "decoded KeyOneOff(1, 2, 3)",
   )
-  assertEq(keyResult[KeyPrefixes]("{\"nam\":1,\"name\":2,\"names\":3}"), "missing field \"na\" at line 1, column 28")
-  assertEq(keyResult[KeyPrefixes]("{\"na\":1,\"namesx\":2,\"names\":3}"), "missing field \"name\" at line 1, column 29")
+  assertEq(keyResult[KeyRequired]("{\"onl\\u0079\":1}"), "decoded KeyRequired(1)")
+  assertEq(
+    keyResult[KeyRequired]("{\"\\\"only\\\"\":1}"),
+    "missing field \"only\" at line 1, column 14",
+  )
+
+@test(
+  "a key that is a prefix of a field's name, or has one as its prefix, names no field but its own"
+)
+keysThatArePrefixes()
+  assertEq(
+    keyEverywhere[KeyPrefixes]("{\"names\":3,\"na\":1,\"name\":2}"),
+    "decoded KeyPrefixes(1, 2, 3)",
+  )
+  assertEq(
+    keyEverywhere[KeyPrefixes](
+      "{\"n\":0,\"nam\":0,\"na\":1,\"namesake\":0,\"name\":2,\"names\":3,\"\":0}"
+    ),
+    "decoded KeyPrefixes(1, 2, 3)",
+  )
+  assertEq(
+    keyResult[KeyPrefixes]("{\"nam\":1,\"name\":2,\"names\":3}"),
+    "missing field \"na\" at line 1, column 28",
+  )
+  assertEq(
+    keyResult[KeyPrefixes]("{\"na\":1,\"namesx\":2,\"names\":3}"),
+    "missing field \"name\" at line 1, column 29",
+  )
 
 @test("names differing in one character name their own fields, in any order")
 keysDifferingInOneCharacter()
@@ -88,43 +123,47 @@ keysDifferingInOneCharacter()
     "{\"ac\":2,\"ab\":1,\"bc\":3}",
     "{\"ac\":2,\"bc\":3,\"ab\":1}",
     "{\"bc\":3,\"ab\":1,\"ac\":2}",
-    "{\"bc\":3,\"ac\":2,\"ab\":1}"
+    "{\"bc\":3,\"ac\":2,\"ab\":1}",
   ]
     assertEq(keyEverywhere[KeyOneOff](text), "decoded KeyOneOff(1, 2, 3)")
   assertEq(
     keyEverywhere[KeyOneOff]("{\"ad\":9,\"ab\":1,\"bb\":9,\"ac\":2,\"cc\":9,\"bc\":3,\"Ab\":9}"),
-    "decoded KeyOneOff(1, 2, 3)"
+    "decoded KeyOneOff(1, 2, 3)",
   )
-  assertEq(keyResult[KeyOneOff]("{\"ab\":1,\"ad\":2,\"bc\":3}"), "missing field \"ac\" at line 1, column 22")
+  assertEq(
+    keyResult[KeyOneOff]("{\"ab\":1,\"ad\":2,\"bc\":3}"),
+    "missing field \"ac\" at line 1, column 22",
+  )
 
 @test("a key written twice is an error at its second writing, however each is written")
 keysWrittenTwice()
   assertEq(
     keyEverywhere[KeyOneOff]("{\"ab\":1,\"ab\":2,\"ac\":2,\"bc\":3}"),
-    "duplicate field \"ab\" at line 1, column 9"
+    "duplicate field \"ab\" at line 1, column 9",
   )
   assertEq(
     keyEverywhere[KeyOneOff]("{\"ab\":1,\"a\\u0062\":2,\"ac\":2,\"bc\":3}"),
-    "duplicate field \"ab\" at line 1, column 9"
+    "duplicate field \"ab\" at line 1, column 9",
   )
   assertEq(
     keyEverywhere[KeyOneOff]("{\"ac\":2,\"bc\":3,\"ab\":1,\"bc\":3}"),
-    "duplicate field \"bc\" at line 1, column 23"
+    "duplicate field \"bc\" at line 1, column 23",
   )
   assertEq(
     keyEverywhere[KeyIntl]("{\"ключ\":1,\"é\":2,\"\\u043a\\u043b\\u044e\\u0447\":1,\"😀\":3}"),
-    "duplicate field \"ключ\" at line 1, column 17"
+    "duplicate field \"ключ\" at line 1, column 17",
   )
 
 @test("a key no field has is skipped with its value, whatever the value holds")
 keysUnknown()
   assertEq(
-    keyEverywhere[KeyOneOff](
-      "{\"x\":{\"ab\":[1,{\"ac\":2}]},\"ab\":1,\"y\":\"bc\",\"ac\":2,\"z\":null,\"bc\":3,\"w\":[true]}"
-    ),
-    "decoded KeyOneOff(1, 2, 3)"
+    keyEverywhere[KeyOneOff]("{\"x\":{\"ab\":[1,{\"ac\":2}]},\"ab\":1,\"y\":\"bc\",\"ac\":2,\"z\":null,\"bc\":3,\"w\":[true]}"),
+    "decoded KeyOneOff(1, 2, 3)",
   )
-  assertEq(keyEverywhere[KeyOmitted]("{\"hidden\":\"given\",\"shown\":1}"), "decoded KeyOmitted(1, kept)")
+  assertEq(
+    keyEverywhere[KeyOmitted]("{\"hidden\":\"given\",\"shown\":1}"),
+    "decoded KeyOmitted(1, kept)",
+  )
   assertEq(keyEverywhere[KeyOmitted]("{\"shown\":1,\"hidden\":2}"), "decoded KeyOmitted(1, kept)")
 
 @test("an empty object gives each field its default or its type's absence, or names the first field missing")
@@ -139,48 +178,85 @@ keysBeyondAscii()
   assertEq(keyEverywhere[KeyIntl]("{\"ключ\":1,\"é\":2,\"😀\":3}"), "decoded KeyIntl(1, 2, 3)")
   assertEq(keyEverywhere[KeyIntl]("{\"😀\":3,\"é\":2,\"ключ\":1}"), "decoded KeyIntl(1, 2, 3)")
   assertEq(
-    keyEverywhere[KeyIntl]("{\"\\u043a\\u043b\\u044e\\u0447\":1,\"\\u00e9\":2,\"\\ud83d\\ude00\":3}"),
-    "decoded KeyIntl(1, 2, 3)"
+    keyEverywhere[KeyIntl](
+      "{\"\\u043a\\u043b\\u044e\\u0447\":1,\"\\u00e9\":2,\"\\ud83d\\ude00\":3}"
+    ),
+    "decoded KeyIntl(1, 2, 3)",
   )
-  assertEq(keyEverywhere[KeyIntl]("{\"кл\\u044eч\":1,\"\\u00E9\":2,\"\\uD83D\\uDE00\":3}"), "decoded KeyIntl(1, 2, 3)")
+  assertEq(
+    keyEverywhere[KeyIntl]("{\"кл\\u044eч\":1,\"\\u00E9\":2,\"\\uD83D\\uDE00\":3}"),
+    "decoded KeyIntl(1, 2, 3)",
+  )
   // `e` followed by a combining acute accent is another string than `é`, and so another key.
-  assertEq(keyResult[KeyIntl]("{\"ключ\":1,\"e\\u0301\":2,\"😀\":3}"), "missing field \"é\" at line 1, column 28")
-  assertEq(keyResult[KeyIntl]("{\"ключ\":1,\"é\":2,\"😁\":3}"), "missing field \"😀\" at line 1, column 22")
-  assertEq(keyResult[KeyIntl]("{\"key\":1,\"e\":2,\"smile\":3}"), "missing field \"ключ\" at line 1, column 25")
+  assertEq(
+    keyResult[KeyIntl]("{\"ключ\":1,\"e\\u0301\":2,\"😀\":3}"),
+    "missing field \"é\" at line 1, column 28",
+  )
+  assertEq(
+    keyResult[KeyIntl]("{\"ключ\":1,\"é\":2,\"😁\":3}"),
+    "missing field \"😀\" at line 1, column 22",
+  )
+  assertEq(
+    keyResult[KeyIntl]("{\"key\":1,\"e\":2,\"smile\":3}"),
+    "missing field \"ключ\" at line 1, column 25",
+  )
   assertEq(json.decode[KeyIntl](json.encode(KeyIntl(4, 5, 6))), Ok(KeyIntl(4, 5, 6)))
 
 @test("two fields under one key: the key names the first, so a second writing of it is an error")
 keysShared()
   assertEq(keyEverywhere[KeyShared]("{\"a\":1}"), "decoded KeyShared(1, 5)")
-  assertEq(keyEverywhere[KeyShared]("{\"a\":1,\"a\":2}"), "duplicate field \"a\" at line 1, column 8")
+  assertEq(
+    keyEverywhere[KeyShared]("{\"a\":1,\"a\":2}"),
+    "duplicate field \"a\" at line 1, column 8",
+  )
   assertEq(keyEverywhere[KeyShared]("{\"b\":2,\"a\":1}"), "decoded KeyShared(1, 5)")
-  assertEq(keyEverywhere[KeyRenamedShared]("{\"x\":1,\"c\":8}"), "decoded KeyRenamedShared(1, 6, 8)")
-  assertEq(keyEverywhere[KeyRenamedShared]("{\"x\":1,\"x\":2}"), "duplicate field \"x\" at line 1, column 8")
-  assertEq(keyEverywhere[KeyRenamedShared]("{\"c\":8,\"x\":1,\"x\":2}"), "duplicate field \"x\" at line 1, column 14")
+  assertEq(
+    keyEverywhere[KeyRenamedShared]("{\"x\":1,\"c\":8}"),
+    "decoded KeyRenamedShared(1, 6, 8)",
+  )
+  assertEq(
+    keyEverywhere[KeyRenamedShared]("{\"x\":1,\"x\":2}"),
+    "duplicate field \"x\" at line 1, column 8",
+  )
+  assertEq(
+    keyEverywhere[KeyRenamedShared]("{\"c\":8,\"x\":1,\"x\":2}"),
+    "duplicate field \"x\" at line 1, column 14",
+  )
 
 @test("the discriminator key may be written with escapes, and must still come first")
 keysDiscriminator()
-  assertEq(keyEverywhere[KeyShape]("{\"\\u006bind\":\"round\",\"radius\":2}"), "decoded KeyRound(2)")
-  assertEq(keyEverywhere[KeyShape]("{\"kind\":\"KeySquare\",\"s\\u0069de\":3}"), "decoded KeySquare(3)")
+  assertEq(
+    keyEverywhere[KeyShape]("{\"\\u006bind\":\"round\",\"radius\":2}"),
+    "decoded KeyRound(2)",
+  )
+  assertEq(
+    keyEverywhere[KeyShape]("{\"kind\":\"KeySquare\",\"s\\u0069de\":3}"),
+    "decoded KeySquare(3)",
+  )
   assertEq(
     keyResult[KeyShape]("{\"kin\":\"round\",\"radius\":2}"),
-    "expected \"kind\" first, naming the variant at line 1, column 2"
+    "expected \"kind\" first, naming the variant at line 1, column 2",
   )
   assertEq(
     keyResult[KeyShape]("{\"kinds\":\"round\",\"radius\":2}"),
-    "expected \"kind\" first, naming the variant at line 1, column 2"
+    "expected \"kind\" first, naming the variant at line 1, column 2",
   )
-  assertEq(keyResult[KeyShape]("{}"), "expected \"kind\" first, naming the variant at line 1, column 2")
+  assertEq(
+    keyResult[KeyShape]("{}"),
+    "expected \"kind\" first, naming the variant at line 1, column 2",
+  )
 
 @test("many records of one type decode alike whether their keys come in order or not")
 keysManyRecords()
   val records = Vector.tabulate(300, i -> KeyOneOff(i, i * 2, i * 3))
   val inOrder = json.encode(records)
   assertEq(json.decode[Vector[KeyOneOff]](inOrder), Ok(records))
-  val reordered = Vector.tabulate(300, i -> s"{\"bc\":${i * 3},\"ab\":$i,\"ac\":${i * 2}}").mkString("[", ",", "]")
+  val reordered = Vector.tabulate(300, i -> s"{\"bc\":${i * 3},\"ab\":$i,\"ac\":${i * 2}}")
+    .mkString("[", ",", "]")
   assertEq(json.decode[Vector[KeyOneOff]](reordered), Ok(records))
   val mixed = Vector.tabulate(
     300,
-    i -> if i rem 2 == 0 then json.encode(records(i)) else s"{\"ac\":${i * 2},\"bc\":${i * 3},\"ab\":$i}"
+    i -> if i rem 2 == 0 then json.encode(records(i))
+      else s"{\"ac\":${i * 2},\"bc\":${i * 3},\"ab\":$i}",
   )
   assertEq(json.decode[Vector[KeyOneOff]](mixed.mkString("[", ",", "]")), Ok(records))

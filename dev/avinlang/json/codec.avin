@@ -72,7 +72,10 @@ decode[A: JsonDecoder](source: Reader, maxDepth: int = defaultMaxDepth) -> Resul
 
 // The value of type `A` that the UTF-8 text `bytes` writes, as `decode` reads a string; bytes that
 // are not UTF-8 are an error at the first of them.
-decode[A: JsonDecoder](bytes: Array[byte], maxDepth: int = defaultMaxDepth) -> Result[A, JsonError] =
+decode[A: JsonDecoder](
+    bytes: Array[byte],
+    maxDepth: int = defaultMaxDepth,
+) -> Result[A, JsonError] =
   decodeAll[A](JsonReader.fromBytes(bytes, maxDepth))
 
 // The value of type `A` that the `Json` value `tree` holds, which may be a part of a larger one, such as
@@ -118,16 +121,16 @@ private omitted(f: FieldShape) -> bool
 // leaves that name the earlier field's. The table is open-addressed, at most a quarter full, keyed by
 // `nameHash`, so a key is found in about one probe whatever order the keys come in.
 private class KeyTable(
-  // Each field's name in JSON, by its position in the variant.
-  val names: Array[string],
-  // Whether each field is the one its name finds: not omitted and the first such with that name.
-  val named: Array[bool],
-  // Each field's index, for `ShapeBuilder.next`.
-  val indices: Array[int],
-  // Each slot's field position plus one, 0 where empty, and the hash of that field's name.
-  private val slots: Array[int],
-  private val hashes: Array[int],
-  private val mask: int
+    // Each field's name in JSON, by its position in the variant.
+    val names: Array[string],
+    // Whether each field is the one its name finds: not omitted and the first such with that name.
+    val named: Array[bool],
+    // Each field's index, for `ShapeBuilder.next`.
+    val indices: Array[int],
+    // Each slot's field position plus one, 0 where empty, and the hash of that field's name.
+    private val slots: Array[int],
+    private val hashes: Array[int],
+    private val mask: int,
 )
 
 // The slot a name of hash `h` is looked for first: the hash's high bits after a Fibonacci multiply,
@@ -176,9 +179,11 @@ private keyTable(v: VariantShape) -> KeyTable
     i += 1
   KeyTable(names, named, indices, slots, hashes, size - 1)
 
-private nameOf(v: VariantShape) -> string = v.annotation[JsonKey]().map(k -> k.name).getOrElse(v.name)
+private nameOf(v: VariantShape) -> string =
+  v.annotation[JsonKey]().map(k -> k.name).getOrElse(v.name)
 
-private tagOf(t: TypeShape) -> string = t.annotation[JsonTag]().map(tag -> tag.key).getOrElse("type")
+private tagOf(t: TypeShape) -> string =
+  t.annotation[JsonTag]().map(tag -> tag.key).getOrElse("type")
 
 // The built-in types: a `bool` as `true` or `false`, the integers and `real` as numbers, a string as a
 // string, a `Json` as itself.
@@ -288,7 +293,8 @@ impl[A: JsonEncoder] JsonEncoder for List[A]
 
 impl[A: JsonDecoder] JsonDecoder for List[A]
   static jsonDecoderSchema(defs: SchemaDefs) -> SchemaType = ArrayType(A.jsonDecoderSchema(defs))
-  static decode(r: JsonReader) -> Result[List[A], JsonError] = decodeElements[A](r).map(items -> items.toList)
+  static decode(r: JsonReader) -> Result[List[A], JsonError] =
+    decodeElements[A](r).map(items -> items.toList)
 
 // A type whose values are an object's keys: a string as itself, and an `int` or a `long` as its
 // decimal digits, read back only from exactly what `toLongOption` reads.
@@ -319,7 +325,8 @@ impl[K: JsonMapKey, A: JsonEncoder] JsonEncoder for Map[K, A]
 
 impl[K: JsonMapKey, A: JsonDecoder] JsonDecoder for Map[K, A]
   static jsonDecoderSchema(defs: SchemaDefs) -> SchemaType = MapType(A.jsonDecoderSchema(defs))
-  static decode(r: JsonReader) -> Result[Map[K, A], JsonError] = decodeEntries(r, Map.newBuilder[K, A]())
+  static decode(r: JsonReader) -> Result[Map[K, A], JsonError] =
+    decodeEntries(r, Map.newBuilder[K, A]())
 
 impl[K: JsonMapKey, A: JsonEncoder] JsonEncoder for HashMap[K, A]
   static jsonEncoderSchema(defs: SchemaDefs) -> SchemaType = MapType(A.jsonEncoderSchema(defs))
@@ -327,7 +334,8 @@ impl[K: JsonMapKey, A: JsonEncoder] JsonEncoder for HashMap[K, A]
 
 impl[K: JsonMapKey, A: JsonDecoder] JsonDecoder for HashMap[K, A]
   static jsonDecoderSchema(defs: SchemaDefs) -> SchemaType = MapType(A.jsonDecoderSchema(defs))
-  static decode(r: JsonReader) -> Result[HashMap[K, A], JsonError] = decodeEntries(r, HashMap.newBuilder[K, A]())
+  static decode(r: JsonReader) -> Result[HashMap[K, A], JsonError] =
+    decodeEntries(r, HashMap.newBuilder[K, A]())
 
 impl[K: JsonMapKey, A: JsonEncoder] JsonEncoder for TreeMap[K, A]
   static jsonEncoderSchema(defs: SchemaDefs) -> SchemaType = MapType(A.jsonEncoderSchema(defs))
@@ -335,7 +343,8 @@ impl[K: JsonMapKey, A: JsonEncoder] JsonEncoder for TreeMap[K, A]
 
 impl[K: JsonMapKey, A: JsonDecoder] JsonDecoder for TreeMap[K, A]
   static jsonDecoderSchema(defs: SchemaDefs) -> SchemaType = MapType(A.jsonDecoderSchema(defs))
-  static decode(r: JsonReader) -> Result[TreeMap[K, A], JsonError] = decodeEntries(r, TreeMap.newBuilder[K, A]())
+  static decode(r: JsonReader) -> Result[TreeMap[K, A], JsonError] =
+    decodeEntries(r, TreeMap.newBuilder[K, A]())
 
 private encodeEntries[K: JsonMapKey, A: JsonEncoder](out: JsonWriter, entries: Iterator[(K, A)])
   out.beginObject()
@@ -346,13 +355,14 @@ private encodeEntries[K: JsonMapKey, A: JsonEncoder](out: JsonWriter, entries: I
 
 private decodeEntries[K: JsonMapKey, A: JsonDecoder, M](
     r: JsonReader,
-    entries: Builder[(K, A), M]
+    entries: Builder[(K, A), M],
 ) -> Result[M, JsonError]
   r.beginObject()?
   while r.nextKey()? is Some(name)
     val k = K.fromJsonKey(name) match
       Some(k) -> k
-      None -> return Err(r.error(s"the key \"$name\" is not a key of this map's type").inField(name))
+      None ->
+        return Err(r.error(s"the key \"$name\" is not a key of this map's type").inField(name))
     entries.addOne((k, A.decode(r).mapErr(e -> e.inField(name))?))
   Ok(entries.result())
 
@@ -366,7 +376,8 @@ derive JsonEncoder for T
   // The type's definition, made the first time a schema meets this instance.
   static jsonEncoderSchema(defs: SchemaDefs) -> SchemaType
     val me = T.typeOf()
-    if defs.enter(me) then defs.define(T.walkShape(EncoderSchema(defs, DefBuilder(me, T.shape))).result())
+    if defs.enter(me)
+      defs.define(T.walkShape(EncoderSchema(defs, DefBuilder(me, T.shape))).result())
     defs.ref(me)
 
 private data FieldWriter(out: JsonWriter, shape: TypeShape)
@@ -381,7 +392,8 @@ impl ShapeVisitor for FieldWriter
 
 impl FieldWriter
   field[F: JsonEncoder](f: FieldShape, value: F) -> FieldWriter
-    val leftOut = value.isJsonNone() and (out.omitNone or F.jsonLeavesOutNone() or f.has(JsonOmitNone))
+    val leftOut = value.isJsonNone()
+      and (out.omitNone or F.jsonLeavesOutNone() or f.has(JsonOmitNone))
     if not f.has(JsonOmit) and not leftOut
       out.key(keyOf(f))
       value.encode(out)
@@ -400,7 +412,8 @@ derive JsonDecoder for T
   // The type's definition, made the first time a schema meets this instance.
   static jsonDecoderSchema(defs: SchemaDefs) -> SchemaType
     val me = T.typeOf()
-    if defs.enter(me) then defs.define(T.walkShape(DecoderSchema(defs, DefBuilder(me, T.shape))).result())
+    if defs.enter(me)
+      defs.define(T.walkShape(DecoderSchema(defs, DefBuilder(me, T.shape))).result())
     defs.ref(me)
 
 //
@@ -417,7 +430,8 @@ impl ShapeBuilder[JsonError] for FieldReader
     r.beginObject()?
     if t.variantCount == 1 then return Ok(0)
     val tag = tagOf(t)
-    if not r.nextName()? or not r.nameIs(tag) then return Err(r.error(s"expected \"$tag\" first, naming the variant"))
+    if not r.nextName()? or not r.nameIs(tag)
+      return Err(r.error(s"expected \"$tag\" first, naming the variant"))
     val name = r.readString().mapErr(e -> e.inField(tag))?
     t.variants.find(v -> nameOf(v) == name) match
       Some(v) -> Ok(v.index)

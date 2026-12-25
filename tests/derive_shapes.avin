@@ -18,7 +18,7 @@ data Person(
     @JsonKey("full_name") name: string,
     age: int,
     home: Option[Address],
-    @JsonOmit visits: int = 0
+    @JsonOmit visits: int = 0,
 ) derives JsonEncoder, JsonDecoder
 
 @JsonTag("kind")
@@ -36,7 +36,7 @@ data Color derives Enumerable, JsonEncoder, JsonDecoder
   Green
   Blue
 
-data Marker() derives JsonEncoder, JsonDecoder
+data Marker derives JsonEncoder, JsonDecoder
 
 data Box[A](item: A) derives JsonEncoder, JsonDecoder
 
@@ -46,21 +46,38 @@ data Tree(label: string, children: List[Tree]) derives JsonEncoder, JsonDecoder
 
 data Scalars(b: bool, i: int, n: long, x: real, s: string) derives JsonEncoder, JsonDecoder
 
-data Optional(a: Option[int], b: Option[Option[int]], c: Option[Address]) derives JsonEncoder, JsonDecoder
+data Optional(
+    a: Option[int],
+    b: Option[Option[int]],
+    c: Option[Address],
+) derives JsonEncoder, JsonDecoder
 
-data Lists(v: Vector[int], l: List[string], nested: Vector[Vector[Shape]]) derives JsonEncoder, JsonDecoder
+data Lists(
+    v: Vector[int],
+    l: List[string],
+    nested: Vector[Vector[Shape]],
+) derives JsonEncoder, JsonDecoder
 
 data Maps(
     byName: HashMap[string, int],
     byId: TreeMap[int, string],
-    big: TreeMap[long, bool]
+    big: TreeMap[long, bool],
 ) derives JsonEncoder, JsonDecoder
 
 data Raw(id: int, payload: Json) derives JsonEncoder, JsonDecoder
 
-data Defaults(a: int, b: int = a + 1, c: string = "c", d: Vector[int] = []) derives JsonEncoder, JsonDecoder
+data Defaults(
+    a: int,
+    b: int = a + 1,
+    c: string = "c",
+    d: Vector[int] = [],
+) derives JsonEncoder, JsonDecoder
 
-data Hidden(shown: int, @JsonOmit cache: string = "fresh", @JsonKey("x") renamed: int) derives JsonEncoder, JsonDecoder
+data Hidden(
+    shown: int,
+    @JsonOmit cache: string = "fresh",
+    @JsonKey("x") renamed: int,
+) derives JsonEncoder, JsonDecoder
 
 class Account(val id: long, owner: string, var balance: real) derives JsonEncoder, JsonDecoder
   // A field the body declares takes no part.
@@ -88,22 +105,33 @@ person()
   assertEq(json.decode[Person]("{\"full_name\":\"Ada\",\"age\":36}"), Ok(Person("Ada", 36, None)))
   roundTrip(
     Person("Ada", 36, Some(Address("1 Main", "Springfield"))),
-    "{\"full_name\":\"Ada\",\"age\":36,\"home\":{\"street\":\"1 Main\",\"city\":\"Springfield\"}}"
+    "{\"full_name\":\"Ada\",\"age\":36,\"home\":{\"street\":\"1 Main\",\"city\":\"Springfield\"}}",
   )
 
 @test("an omitted field is never written, is skipped where the input has it, and takes its default")
 omitted()
-  assertEq(json.encode(Person("Ada", 36, None, 99)), "{\"full_name\":\"Ada\",\"age\":36,\"home\":null}")
-  assertEq(json.decode[Person]("{\"visits\":5,\"full_name\":\"Ada\",\"age\":36}"), Ok(Person("Ada", 36, None, 0)))
+  assertEq(
+    json.encode(Person("Ada", 36, None, 99)),
+    "{\"full_name\":\"Ada\",\"age\":36,\"home\":null}",
+  )
+  assertEq(
+    json.decode[Person]("{\"visits\":5,\"full_name\":\"Ada\",\"age\":36}"),
+    Ok(Person("Ada", 36, None, 0)),
+  )
   roundTrip(Hidden(1, "fresh", 2), "{\"shown\":1,\"x\":2}")
-  assertEq(json.decode[Hidden]("{\"shown\":1,\"x\":2,\"cache\":\"stale\"}"), Ok(Hidden(1, "fresh", 2)))
+  assertEq(
+    json.decode[Hidden]("{\"shown\":1,\"x\":2,\"cache\":\"stale\"}"),
+    Ok(Hidden(1, "fresh", 2)),
+  )
 
 @test("a renamed field is read only by its JSON key; its own name is an unknown key")
 renamed()
   assertEq(json.decode[Hidden]("{\"shown\":1,\"renamed\":7,\"x\":2}"), Ok(Hidden(1, "fresh", 2)))
   assert(json.decode[Hidden]("{\"shown\":1,\"renamed\":7}").isErr)
 
-@test("a sum type writes its discriminator first, under its JsonTag key, with each variant's JsonKey")
+@test(
+  "a sum type writes its discriminator first, under its JsonTag key, with each variant's JsonKey"
+)
 shapes()
   roundTrip[Shape](Rect(2.0, 3.0), "{\"kind\":\"rect\",\"width\":2.0,\"height\":3.0}")
   roundTrip[Shape](Circle(1.5), "{\"kind\":\"circle\",\"radius\":1.5}")
@@ -132,19 +160,25 @@ generic()
   roundTrip(Box(Box(Some(2))), "{\"item\":{\"item\":2}}")
   roundTrip(Box[Option[int]](None), "{\"item\":null}")
   roundTrip(Pair(Color.Green, [1, 2]), "{\"first\":{\"type\":\"Green\"},\"second\":[1,2]}")
-  roundTrip(Box(Pair[Shape, string](Empty, "")), "{\"item\":{\"first\":{\"kind\":\"Empty\"},\"second\":\"\"}}")
+  roundTrip(
+    Box(Pair[Shape, string](Empty, "")),
+    "{\"item\":{\"first\":{\"kind\":\"Empty\"},\"second\":\"\"}}",
+  )
 
 @test("a recursive type encodes through the list of its own type")
 recursive()
   val tree = Tree("root", [Tree("a", []), Tree("b", [Tree("c", [])])])
   roundTrip(
     tree,
-    "{\"label\":\"root\",\"children\":[{\"label\":\"a\",\"children\":[]},{\"label\":\"b\",\"children\":[{\"label\":\"c\",\"children\":[]}]}]}"
+    "{\"label\":\"root\",\"children\":[{\"label\":\"a\",\"children\":[]},{\"label\":\"b\",\"children\":[{\"label\":\"c\",\"children\":[]}]}]}",
   )
 
 @test("every built-in type: bool, int, long, real and string")
 scalars()
-  roundTrip(Scalars(true, -7, 9000000000, 0.5, "hi"), "{\"b\":true,\"i\":-7,\"n\":9000000000,\"x\":0.5,\"s\":\"hi\"}")
+  roundTrip(
+    Scalars(true, -7, 9000000000, 0.5, "hi"),
+    "{\"b\":true,\"i\":-7,\"n\":9000000000,\"x\":0.5,\"s\":\"hi\"}",
+  )
   roundTrip(Scalars(false, 0, 0, 0.0, ""), "{\"b\":false,\"i\":0,\"n\":0,\"x\":0.0,\"s\":\"\"}")
 
 @test("a value at the top is any encodable type, not only a derived one")
@@ -160,7 +194,7 @@ topLevel()
 options()
   roundTrip(
     Optional(Some(1), Some(Some(2)), Some(Address("s", "c"))),
-    "{\"a\":1,\"b\":2,\"c\":{\"street\":\"s\",\"city\":\"c\"}}"
+    "{\"a\":1,\"b\":2,\"c\":{\"street\":\"s\",\"city\":\"c\"}}",
   )
   roundTrip(Optional(None, None, None), "{\"a\":null,\"c\":null}")
   assertEq(json.decode[Optional]("{}"), Ok(Optional(None, None, None)))
@@ -172,28 +206,38 @@ lists()
   roundTrip(Lists([1], ["a"], [[]]), "{\"v\":[1],\"l\":[\"a\"],\"nested\":[[]]}")
   roundTrip(
     Lists([1, 2, 3], ["a", "b"], [[Empty], [Circle(1.0), Empty]]),
-    "{\"v\":[1,2,3],\"l\":[\"a\",\"b\"],\"nested\":[[{\"kind\":\"Empty\"}],[{\"kind\":\"circle\",\"radius\":1.0},{\"kind\":\"Empty\"}]]}"
+    "{\"v\":[1,2,3],\"l\":[\"a\",\"b\"],\"nested\":[[{\"kind\":\"Empty\"}],[{\"kind\":\"circle\",\"radius\":1.0},{\"kind\":\"Empty\"}]]}",
   )
 
 @test("maps are objects, keyed by strings or by integers written as their digits")
 maps()
-  val m = Maps(HashMap(("one", 1)), TreeMap((2, "two"), (-1, "minus")), TreeMap((long(9223372036854775807), true)))
+  val m = Maps(
+    HashMap(("one", 1)),
+    TreeMap((2, "two"), (-1, "minus")),
+    TreeMap((long(9223372036854775807), true)),
+  )
   roundTrip(
     m,
-    "{\"byName\":{\"one\":1},\"byId\":{\"-1\":\"minus\",\"2\":\"two\"},\"big\":{\"9223372036854775807\":true}}"
+    "{\"byName\":{\"one\":1},\"byId\":{\"-1\":\"minus\",\"2\":\"two\"},\"big\":{\"9223372036854775807\":true}}",
   )
   roundTrip(
     Maps(HashMap.empty[string, int](), TreeMap.empty[int, string](), TreeMap.empty[long, bool]()),
-    "{\"byName\":{},\"byId\":{},\"big\":{}}"
+    "{\"byName\":{},\"byId\":{},\"big\":{}}",
   )
   val many = json.decode[HashMap[string, int]]("{\"a\":1,\"b\":2,\"c\":3,\"a\":4}").ok.get
   assertEq(many.size, 3)
   assertEq(many.get("a"), Some(4))
-  assertEq(json.decode[TreeMap[string, Vector[int]]]("{\"z\":[],\"y\":[1]}").map(t -> t.keys.toVector), Ok(["y", "z"]))
+  assertEq(
+    json.decode[TreeMap[string, Vector[int]]]("{\"z\":[],\"y\":[1]}").map(t -> t.keys.toVector),
+    Ok(["y", "z"]),
+  )
 
 @test("a Json field holds any value, read and written whole")
 raw()
-  roundTrip(Raw(1, Json.obj(("a", Json.arr(Json.Null, Json.num(2.5))))), "{\"id\":1,\"payload\":{\"a\":[null,2.5]}}")
+  roundTrip(
+    Raw(1, Json.obj(("a", Json.arr(Json.Null, Json.num(2.5))))),
+    "{\"id\":1,\"payload\":{\"a\":[null,2.5]}}",
+  )
   roundTrip(Raw(2, Json.Null), "{\"id\":2,\"payload\":null}")
 
 @test("a field absent from the input takes its default, which sees the fields before it")
@@ -206,12 +250,13 @@ defaults()
 anyOrder()
   assertEq(json.decode[Address]("{\"city\":\"c\",\"street\":\"s\"}"), Ok(Address("s", "c")))
   assertEq(
-    json.decode[Address](
-      "{\"x\":{\"street\":1,\"y\":[[],[{}]]},\"city\":\"c\",\"n\":null,\"street\":\"s\",\"t\":true,\"z\":-1.5e3}"
-    ),
-    Ok(Address("s", "c"))
+    json.decode[Address]("{\"x\":{\"street\":1,\"y\":[[],[{}]]},\"city\":\"c\",\"n\":null,\"street\":\"s\",\"t\":true,\"z\":-1.5e3}"),
+    Ok(Address("s", "c")),
   )
-  assertEq(json.decode[Address](" \n\t{ \"street\" : \"s\" ,\r\n \"city\":\"c\" } \n"), Ok(Address("s", "c")))
+  assertEq(
+    json.decode[Address](" \n\t{ \"street\" : \"s\" ,\r\n \"city\":\"c\" } \n"),
+    Ok(Address("s", "c")),
+  )
 
 @test("a class encodes its constructor parameters, plain, val and var alike, and decodes through its constructor")
 classes()

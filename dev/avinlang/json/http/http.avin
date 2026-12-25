@@ -26,7 +26,7 @@ private data Problem(
     detail: string,
     @JsonOmitNone path: Option[string] = None,
     @JsonOmitNone line: Option[long] = None,
-    @JsonOmitNone column: Option[long] = None
+    @JsonOmitNone column: Option[long] = None,
 ) derives JsonEncoder
 
 impl BodyError
@@ -53,8 +53,10 @@ impl BodyError
 // any parameters, without regard to case.
 isJsonType(contentType: string) -> bool
   val semicolon = contentType.indexOf(';')
-  val mediaType = (if semicolon < 0 then contentType else contentType.slice(0, semicolon)).trim.toLower
-  mediaType == "application/json" or mediaType.startsWith("application/") and mediaType.endsWith("+json")
+  val mediaType = (if semicolon < 0 then contentType
+    else contentType.slice(0, semicolon)).trim.toLower
+  mediaType == "application/json"
+    or mediaType.startsWith("application/") and mediaType.endsWith("+json")
 
 impl ServerRequest
   // The body decoded as an `A`, read as UTF-8 with arrays and objects nested at most `maxDepth` deep;
