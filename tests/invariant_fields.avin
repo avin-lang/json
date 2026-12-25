@@ -1,0 +1,37 @@
+module tests
+
+// A type with invariants: a value whose fields break one is a decoding error of the object, placed at
+// its end, with the reason a trap would have given.
+import dev.avinlang.json
+import dev.avinlang.json.{JsonDecoder, JsonEncoder}
+
+data IvSpan(lo: int, hi: int) derives JsonEncoder, JsonDecoder
+  invariant lo <= hi
+
+data IvLine(spans: Vector[IvSpan], one: Option[IvSpan]) derives JsonDecoder
+
+class IvRange(val lo: int, val hi: int) derives JsonDecoder
+  invariant lo <= hi
+
+private val broken = "invariant of IvSpan failed: `lo <= hi`; `lo` was 3, `hi` was 2"
+
+@test("a value that breaks an invariant of its type is an error of the object, from text, a source and a tree")
+invariantFields()
+  assertEq(json.decode[IvSpan]("{\"lo\":1,\"hi\":2}"), Ok(IvSpan(1, 2)))
+  val bad = "{\"lo\":3,\"hi\":2}"
+  assertEq(json.decode[IvSpan](bad).mapErr(e -> s"$e"), Err(s"$broken at line 1, column 15"))
+  assertEq(pieceDisagreements[IvSpan](bad), Vector.empty[string]())
+  assertEq(json.decode[IvSpan](json.parse(bad).ok.get).mapErr(e -> e.message), Err(broken))
+  assertEq(
+    json
+      .decode[IvLine](s"{\"spans\":[{\"lo\":1,\"hi\":2},$bad]}")
+      .mapErr(e -> (e.pathText(), e.message))
+      .err,
+    Some(("spans[1]", broken)),
+  )
+  assertEq(json.decode[IvLine](s"{\"spans\":[],\"one\":$bad}").err.get.pathText(), "one")
+
+@test("a class that breaks an invariant is an error too")
+invariantClass()
+  assertEq(json.decode[IvRange]("{\"lo\":1,\"hi\":2}").ok.get.hi, 2)
+  assert(json.decode[IvRange]("{\"lo\":3,\"hi\":2}").err.get.message.contains("invariant of IvRange failed"))

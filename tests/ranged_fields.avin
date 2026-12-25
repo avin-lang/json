@@ -1,0 +1,100 @@
+module tests
+
+// A field of a ranged or predicate type: written as its root's value, and read as one its type
+// admits. A value the type refuses is a decoding error that names the field and says why, whether it
+// is read from text, from a source a piece at a time or from a tree, and never a trap.
+import dev.avinlang.json
+import dev.avinlang.json.{JsonDecoder, JsonEncoder, JsonKey, JsonTag}
+
+type RfPages = int within 1..5000
+type RfFew = RfPages within 1..9
+type RfEven = int where self rem 2 == 0
+type RfShare = real within 0.0..1.0
+type RfName = string where not self.isEmpty
+
+data RfPaper(
+    @JsonKey("page_count") pages: RfPages,
+    few: RfFew = 3,
+    even: RfEven = 2,
+) derives JsonEncoder, JsonDecoder
+
+data RfOthers(share: RfShare, name: RfName) derives JsonEncoder, JsonDecoder
+
+data RfShelf(
+    papers: Vector[RfPaper],
+    best: Option[RfPaper],
+    by: Map[string, RfPaper],
+) derives JsonEncoder, JsonDecoder
+
+@JsonTag("kind")
+data RfItem derives JsonEncoder, JsonDecoder
+  RfBook(pages: RfPages)
+  RfNone
+
+// `text` decoded from its text, and from a source and a tree, which must agree with it.
+private rfRead[A: JsonDecoder & Display](text: string) -> string
+  val shown = json.decode[A](text) match
+    Ok(a) -> s"$a"
+    Err(e) -> s"$e"
+  assertEq(pieceDisagreements[A](text), Vector.empty[string]())
+  json.decode[A](json.parse(text).ok.get) match
+    Ok(a) -> assertEq(s"$a", shown)
+    Err(e) -> assert(shown.contains(e.message) and shown.startsWith(e.pathText()), shown)
+  shown
+
+@test("a field of a ranged type is written as its root, and reads back at both ends of the range")
+rangedRoundTrip()
+  for pages in [1, 5000]
+    val paper = RfPaper(RfPages(pages), 9, -4)
+    val text = json.encode(paper)
+    assertEq(text, s"{\"page_count\":$pages,\"few\":9,\"even\":-4}")
+    assertEq(json.decode[RfPaper](text), Ok(paper))
+  assertEq(rfRead[RfPaper]("{\"page_count\":7}"), "RfPaper(7, 3, 2)")
+  assertEq(json.encode(RfOthers(0.5, "a")), "{\"share\":0.5,\"name\":\"a\"}")
+
+@test(
+  "a value a field's type refuses is an error at the value, with the field's path and the reason"
+)
+rangedRefusals()
+  assertEq(
+    rfRead[RfPaper]("{\"page_count\":0}"),
+    "page_count: 0 is out of range for RfPages (1..5000) at line 1, column 15",
+  )
+  assertEq(
+    rfRead[RfPaper]("{\"page_count\":5001}"),
+    "page_count: 5001 is out of range for RfPages (1..5000) at line 1, column 15",
+  )
+  assertEq(
+    rfRead[RfPaper]("{\"page_count\":1,\"few\":10}"),
+    "few: 10 is out of range for RfFew (1..9) at line 1, column 23",
+  )
+  assertEq(
+    rfRead[RfPaper]("{\"page_count\":1,\"even\":3}"),
+    "even: 3 is not a RfEven (self rem 2 == 0) at line 1, column 24",
+  )
+  assert(rfRead[RfOthers]("{\"share\":1.5,\"name\":\"a\"}").startsWith(
+    "share: 1.5 is out of range for RfShare"
+  ))
+  assert(
+    rfRead[RfOthers]("{\"share\":1,\"name\":\"\"}").startsWith("name: the value is not a RfName")
+  )
+  // What the root refuses is the root's error.
+  assertEq(
+    rfRead[RfPaper]("{\"page_count\":\"1\"}"),
+    "page_count: expected a number, found a string at line 1, column 15",
+  )
+  assertEq(rfRead[RfPaper]("{}"), "missing field \"page_count\" at line 1, column 2")
+
+@test("the path to a refused value goes through arrays, maps, options and variants")
+rangedPaths()
+  assert(rfRead[RfShelf](
+    "{\"papers\":[{\"page_count\":1},{\"page_count\":0}],\"by\":{}}"
+  ).startsWith("papers[1].page_count: 0 is"))
+  assert(rfRead[RfShelf](
+    "{\"papers\":[],\"best\":{\"page_count\":0},\"by\":{}}"
+  ).startsWith("best.page_count: 0 is"))
+  assert(rfRead[RfShelf](
+    "{\"papers\":[],\"by\":{\"k\":{\"page_count\":0}}}"
+  ).startsWith("by.k.page_count: 0 is"))
+  assert(rfRead[RfItem]("{\"kind\":\"RfBook\",\"pages\":-1}").startsWith("pages: -1 is"))
+  assertEq(rfRead[RfItem]("{\"kind\":\"RfBook\",\"pages\":4}"), "RfBook(4)")

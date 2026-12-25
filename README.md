@@ -10,12 +10,12 @@ depends on it in its `avin.hocon`:
 
 ```hocon
 dependencies {
-  json { git = "github.com/avin-lang/json", version = "0.0.12" }
+  json { git = "github.com/avin-lang/json", version = "0.0.13" }
 }
 ```
 
-or with `avin add github.com/avin-lang/json@0.0.12`. The package needs nothing beyond the standard
-library. json 0.0.12 needs avin 0.0.83 or later.
+or with `avin add github.com/avin-lang/json@0.0.13`. The package needs nothing beyond the standard
+library. json 0.0.13 needs avin 0.0.84 or later.
 
 ```avin
 import dev.avinlang.json
@@ -289,6 +289,9 @@ main()
 - **A number** is read as an `int` or a `long` where it is a whole number in range, written plainly
   or as `3.0` or `1e3`; any other is an error naming the number. A `real` takes any number, and no
   `null`, so a NaN written out does not read back.
+- **A value its type refuses** is an error, never a trap: a field of a ranged or predicate type
+  whose value is outside it, placed at the field, and an object that breaks an `invariant` of its
+  type, placed at the object's end, with the reason a trap would have given.
 - **An error's `path`** is the steps from the document's top to the value at fault, written
   `items[2].name` by `pathText()` and before the message by its `Display`; an error of `parse` has
   none. Its `line`, `column` and `offset` are `long`s, as the stream counts them. Arrays and objects
