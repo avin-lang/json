@@ -10,12 +10,12 @@ depends on it in its `avin.hocon`:
 
 ```hocon
 dependencies {
-  json { git = "github.com/avin-lang/json", version = "0.0.11" }
+  json { git = "github.com/avin-lang/json", version = "0.0.12" }
 }
 ```
 
-or with `avin add github.com/avin-lang/json@0.0.11`. The package needs nothing beyond the standard
-library. json 0.0.11 needs avin 0.0.82 or later.
+or with `avin add github.com/avin-lang/json@0.0.12`. The package needs nothing beyond the standard
+library. json 0.0.12 needs avin 0.0.83 or later.
 
 ```avin
 import dev.avinlang.json
@@ -355,7 +355,7 @@ main()
 | `Period` | `"P1Y2M3D"`, as `toIsoString` writes it | A string |
 | `Duration` | `"PT1H30M"`, `"-PT1.5S"`, as `toIsoString` writes it; `"P1DT2H"` is read too | A string |
 | `Uuid` | `"123e4567-e89b-12d3-a456-426614174000"`, read in either case | A string, `"format": "uuid"` |
-| `Url` | `"https://example.com/a?q=1"` | A string, `"format": "iri"` |
+| `Url` | `"https://example.com/a?q=1"`, a user name and password included | A string, `"format": "iri"` |
 | `IpAddress` | `"192.168.0.1"`, `"::1"` | A string |
 | `Rational` | `"1/3"`, `"2"`; a decimal such as `"0.25"` is read too | A string |
 | `BigInt` | `123456789012345678901234567890` | `{"type": "integer"}` |
