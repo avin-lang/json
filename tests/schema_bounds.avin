@@ -1,0 +1,213 @@
+module tests
+
+// The limits of a ranged type in a schema: a number within its interval wherever the type stands, to
+// write and to read, and its root's schema where JSON Schema cannot say what the type admits.
+import dev.avinlang.json
+
+import dev.avinlang.json.{
+  Json, JsonDecoder, JsonEncoder, JsonSchema, JsonTag, JsonWriter, SchemaDefs, SchemaType
+}
+
+type SbPages = int within 1..5000
+type SbFew = SbPages within 1..<10
+type SbDebt = long within long.MinValue..-1
+type SbBig = long within 9007199254740993..9223372036854775807
+type SbShare = real within 0.0..1.0
+type SbTurn = real within -0.1..<0.30000000000000004
+type SbHuge = real within -1.7976931348623157e308..5e-324
+type SbEven = int where self rem 2 == 0
+type SbPort = int within 1..65535 where self != 80
+type SbOddPort = SbPort where self rem 2 == 1
+type SbName = string where self.nonEmpty
+distinct type SbCelsius = real
+type SbBody = SbCelsius within 30.0..45.0
+type SbAlias = SbPages
+
+data SbBook(
+    pages: SbPages,
+    few: SbFew = 3,
+    debt: SbDebt,
+    big: SbBig,
+    share: SbShare,
+    turn: SbTurn,
+    body: SbBody,
+    same: SbAlias,
+    copies: int,
+) derives JsonEncoder, JsonDecoder
+
+data SbRules(
+    even: SbEven,
+    port: SbPort,
+    odd: SbOddPort,
+    name: SbName,
+) derives JsonEncoder, JsonDecoder
+
+data SbSpan(from: SbPages, to: SbPages) derives JsonEncoder, JsonDecoder
+  invariant from <= to
+
+data SbHeld(
+    maybe: Option[SbPages],
+    many: Vector[SbFew],
+    listed: List[SbShare],
+    byName: Map[string, SbPages],
+    hashed: HashMap[string, SbPages],
+    sorted: TreeMap[string, SbPages],
+    deep: Vector[Option[Map[string, SbTurn]]],
+) derives JsonEncoder
+
+@JsonTag("kind")
+data SbMove derives JsonEncoder, JsonDecoder
+  SbBy(few: SbFew)
+  SbTo(share: SbShare, at: SbPages)
+  SbStay
+
+data SbBox[A](value: A, values: Vector[A]) derives JsonEncoder
+
+class SbRoom(val seats: SbPages) derives JsonEncoder, JsonDecoder
+
+// A container of the program's own, whose impl asks for its items' schema.
+class SbBag[A](val items: Vector[A])
+
+impl[A: JsonEncoder] JsonEncoder for SbBag[A]
+  static jsonEncoderSchema(defs: SchemaDefs) -> SchemaType =
+    SchemaType.ArrayType(defs.encoderSchemaOf[A]())
+  encode(out: JsonWriter) = items.encode(out)
+
+// The rendered schemas of the fields of `schema`'s variant `index`, one `key: schema` to a line.
+private fieldsOf(schema: JsonSchema, name: string, index: int = 0) -> Vector[string] =
+  schema.definition(s"tests.$name").get.variants(index).fields.map(f ->
+    s"${f.key}: ${f.schema.toJson().render}"
+  )
+
+private val PagesJson: string = "{\"type\":\"integer\",\"minimum\":1,\"maximum\":5000}"
+private val FewJson: string = "{\"type\":\"integer\",\"minimum\":1,\"maximum\":9}"
+private val ShareJson: string = "{\"type\":\"number\",\"minimum\":0.0,\"maximum\":1.0}"
+
+private val TurnJson: string =
+  "{\"type\":\"number\",\"minimum\":-0.1,\"exclusiveMaximum\":0.30000000000000004}"
+
+private orNull(schema: string) -> string = s"{\"anyOf\":[$schema,{\"type\":\"null\"}]}"
+
+@test("a field of a ranged type shows its limits, the same to write and to read")
+boundedFields()
+  val expected = [
+    s"pages: $PagesJson",
+    s"few: $FewJson",
+    "debt: {\"type\":\"integer\",\"minimum\":-9223372036854775808,\"maximum\":-1}",
+    "big: {\"type\":\"integer\",\"minimum\":9007199254740993,\"maximum\":9223372036854775807}",
+    s"share: $ShareJson",
+    s"turn: $TurnJson",
+    "body: {\"type\":\"number\",\"minimum\":30.0,\"maximum\":45.0}",
+    s"same: $PagesJson",
+    "copies: {\"type\":\"integer\",\"minimum\":-2147483648,\"maximum\":2147483647}",
+  ]
+  assertEq(fieldsOf(json.encoderSchema[SbBook](), "SbBook"), expected)
+  assertEq(fieldsOf(json.decoderSchema[SbBook](), "SbBook"), expected)
+
+@test("limits leave what is required as it was")
+boundedRequired()
+  val read = json.decoderSchema[SbBook]().definition("tests.SbBook").get.variants(0).fields
+  assertEq(read.filter(f -> not f.required).map(f -> f.key), ["few"])
+  val written = json.encoderSchema[SbHeld](omitNone = true).definition("tests.SbHeld").get
+  assertEq(written.variants(0).fields.filter(f -> not f.required).map(f -> f.key), ["maybe"])
+
+@test("a range inside an Option, a vector, a list and each map is shown there")
+boundedContainers()
+  assertEq(
+    fieldsOf(json.encoderSchema[SbHeld](), "SbHeld"),
+    [
+      s"maybe: ${orNull(PagesJson)}",
+      s"many: {\"type\":\"array\",\"items\":$FewJson}",
+      s"listed: {\"type\":\"array\",\"items\":$ShareJson}",
+      s"byName: {\"type\":\"object\",\"additionalProperties\":$PagesJson}",
+      s"hashed: {\"type\":\"object\",\"additionalProperties\":$PagesJson}",
+      s"sorted: {\"type\":\"object\",\"additionalProperties\":$PagesJson}",
+      s"deep: {\"type\":\"array\",\"items\":${orNull(
+        s"{\"type\":\"object\",\"additionalProperties\":$TurnJson}"
+      )}}",
+    ],
+  )
+
+@test("a ranged type at the root of a schema, alone and in a container")
+boundedRoots()
+  assertEq(
+    json.encoderSchema[SbPages]().root,
+    SchemaType.BoundedType(SchemaType.IntType, Json.num(1), Json.num(5000), false),
+  )
+  assertEq(
+    json.encoderSchema[SbTurn]().root,
+    SchemaType.BoundedType(
+      SchemaType.RealType,
+      Json.num(-0.1),
+      Json.num(0.30000000000000004),
+      true,
+    ),
+  )
+  assertEq(json.encoderSchema[Option[SbPages]]().root.toJson().render, orNull(PagesJson))
+  assertEq(
+    json.encoderSchema[Vector[SbFew]]().root.toJson().render,
+    s"{\"type\":\"array\",\"items\":$FewJson}",
+  )
+  assertEq(
+    json.encoderSchema[SbPages]().toJson().render,
+    "{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\","
+      + "\"type\":\"integer\",\"minimum\":1,\"maximum\":5000}",
+  )
+
+@test("the fields of each variant, of a class and of an instance of a generic type")
+boundedShapes()
+  for schema in [json.encoderSchema[SbMove](), json.decoderSchema[SbMove]()]
+    assertEq(fieldsOf(schema, "SbMove", 0), [s"few: $FewJson"])
+    assertEq(fieldsOf(schema, "SbMove", 1), [s"share: $ShareJson", s"at: $PagesJson"])
+    assertEq(fieldsOf(schema, "SbMove", 2), [])
+  assertEq(fieldsOf(json.encoderSchema[SbRoom](), "SbRoom"), [s"seats: $PagesJson"])
+  assertEq(fieldsOf(json.decoderSchema[SbRoom](), "SbRoom"), [s"seats: $PagesJson"])
+  assertEq(
+    fieldsOf(json.encoderSchema[SbBox[SbPages]](), "SbBox[tests.SbPages]"),
+    [s"value: $PagesJson", s"values: {\"type\":\"array\",\"items\":$PagesJson}"],
+  )
+
+@test("a hand-written impl shows its items' limits through encoderSchemaOf")
+boundedByHand()
+  assertEq(
+    json.encoderSchema[SbBag[SbPages]]().root.toJson().render,
+    s"{\"type\":\"array\",\"items\":$PagesJson}",
+  )
+  assertEq(
+    json.encoderSchema[SbBag[int]]().root,
+    SchemaType.ArrayType(SchemaType.IntType),
+  )
+
+@test("a rule keeps the schema of what it narrows, and an invariant the schema of the fields")
+rulesNotShown()
+  val port = "{\"type\":\"integer\",\"minimum\":1,\"maximum\":65535}"
+  val expected = [
+    "even: {\"type\":\"integer\",\"minimum\":-2147483648,\"maximum\":2147483647}",
+    s"port: $port",
+    s"odd: $port",
+    "name: {\"type\":\"string\"}",
+  ]
+  assertEq(fieldsOf(json.encoderSchema[SbRules](), "SbRules"), expected)
+  assertEq(fieldsOf(json.decoderSchema[SbRules](), "SbRules"), expected)
+  val span = [s"from: $PagesJson", s"to: $PagesJson"]
+  assertEq(fieldsOf(json.encoderSchema[SbSpan](), "SbSpan"), span)
+  assertEq(fieldsOf(json.decoderSchema[SbSpan](), "SbSpan"), span)
+
+@test("a real's limits are JSON numbers that read back as the same reals")
+realLimitsExact()
+  val huge = json.encoderSchema[SbHuge]().root.toJson().render
+  assertEq(huge, "{\"type\":\"number\",\"minimum\":-1.7976931348623157e+308,\"maximum\":5e-324}")
+  val read = json.parse(huge).ok.get
+  assertEq(read("minimum").asReal, Some(-1.7976931348623157e308))
+  assertEq(read("maximum").asReal, Some(5e-324))
+
+@test("the limits shown are the ones the decoder keeps")
+limitsAreTheDecoders()
+  val read =
+    json.decoderSchema[SbSpan]().definition("tests.SbSpan").get.variants(0).fields(0).schema
+  val limits = read.toJson()
+  val low = limits("minimum").asInt.get
+  val high = limits("maximum").asInt.get
+  assert(json.decode[SbSpan](s"{\"from\":$low,\"to\":$high}") is Ok(_))
+  assert(json.decode[SbSpan](s"{\"from\":${low - 1},\"to\":$high}") is Err(_))
+  assert(json.decode[SbSpan](s"{\"from\":$low,\"to\":${high + 1}}") is Err(_))

@@ -10,12 +10,12 @@ depends on it in its `avin.hocon`:
 
 ```hocon
 dependencies {
-  json { git = "github.com/avin-lang/json", version = "0.0.13" }
+  json { git = "github.com/avin-lang/json", version = "0.0.14" }
 }
 ```
 
-or with `avin add github.com/avin-lang/json@0.0.13`. The package needs nothing beyond the standard
-library. json 0.0.13 needs avin 0.0.84 or later.
+or with `avin add github.com/avin-lang/json@0.0.14`. The package needs nothing beyond the standard
+library. json 0.0.14 needs avin 0.0.86 or later.
 
 ```avin
 import dev.avinlang.json
@@ -431,6 +431,7 @@ json.decoderSchema[Guest]().toJson()  // wrapped here:
 | --- | --- |
 | `bool`, `real`, `string` | `{"type": "boolean"}`, `{"type": "number"}`, `{"type": "string"}` |
 | `int`, `long` | `{"type": "integer"}` with the type's `minimum` and `maximum`, so the two differ |
+| A field of a ranged type, or an item, value or `Option` of one | Its root's, with the type's own `minimum` and `maximum`: a `BoundedType` |
 | A value type of the standard library | [As listed with it](#the-standard-librarys-value-types): an `IntegerType`, a `RealType`, a `StringType` or a `FormatType(format)` |
 | `Option[A]` | `anyOf` `A`'s and `{"type": "null"}`; an `Option` of an `Option` is no more than nullable, and a field of one is not required, written or read |
 | `Vector[A]`, `List[A]` | `{"type": "array", "items": …}` |
@@ -438,8 +439,31 @@ json.decoderSchema[Guest]().toJson()  // wrapped here:
 | `Json`, and a hand-written impl that does not give one | `{}`, any value |
 | A type deriving the codec | `{"$ref": "#/$defs/<name>"}`, its definition under `$defs` |
 
+A ranged type's limits are in the schema, so a page of documentation made from it tells a reader what
+is accepted:
+
+```avin
+type Pages = int within 1..5000
+type Share = real within 0.0..<1.0
+
+data Paper(pages: Pages, drafts: Vector[Pages], done: Share) derives JsonEncoder
+
+json.encoderSchema[Paper]().definition("app.Paper").get.variants(0).fields.map(f -> f.schema.toJson())
+// {"type": "integer", "minimum": 1, "maximum": 5000}
+// {"type": "array", "items": {"type": "integer", "minimum": 1, "maximum": 5000}}
+// {"type": "number", "minimum": 0.0, "exclusiveMaximum": 1.0}
+```
+
 The choices behind it:
 
+- **A ranged type is `BoundedType(of, minimum, maximum, exclusiveMaximum)`**: `of` is its root's schema,
+  and the two limits are `Json` numbers, so a `long`'s are exact where a `real` would round them, and a
+  `real`'s read back as the same `real`s. A range over a range shows the narrower.
+- **The decoder checks more than the schema shows.** A `where` and an `invariant` are code, which JSON
+  Schema has no words for: a type with a `where` shows its interval if it has one and otherwise its
+  root's schema, and a type with an invariant shows its fields. A `char` interval is not shown, since
+  JSON Schema's limits are for numbers. A value the schema admits may so still be refused in decoding,
+  with the reason.
 - **A deriving type is a named definition, keyed by the instance.** The templates name it by
   `T.typeOf()`, the exact instance, spelt with its modules by `qualifiedText()`: `app.Item`,
   `app.Box[int]`, `app.Box[avin.Option[int]]`. Two instances of one generic type are two definitions,
@@ -464,7 +488,9 @@ The choices behind it:
 - **The schema is a pair of defaulted statics**, `JsonEncoder.jsonEncoderSchema(defs)` and
   `JsonDecoder.jsonDecoderSchema(defs)`, so a hand-written impl says nothing and is any value, or
   overrides one to give its schema: a `SchemaType` alone, or a definition of its own, entered with
-  `defs.enter(id)`, given with `defs.define(def)` and referred to with `defs.ref(id)`.
+  `defs.enter(id)`, given with `defs.define(def)` and referred to with `defs.ref(id)`. An encoder's
+  impl for a type holding `A`s takes their schema from `defs.encoderSchemaOf[A]()`, which has the
+  limits of a ranged `A`; `A.jsonEncoderSchema(defs)` is the root's impl, and has none.
 
 ## Over HTTP
 
@@ -515,7 +541,7 @@ A `BodyError`'s `status` and `response` give its status and that answer.
 `avin test` in this directory runs the package's tests, in `tests/`; `tests/readme.avin` holds this
 page's examples; `tests/tree.avin` holds decoding from and encoding to a `Json` value, each shape of
 type checked against its text; `tests/schema.avin` holds schemas, each rendered document compared
-whole, with `tests/other/` a second module whose types share names with the first; `tests/values.avin`
+whole, `tests/schema_bounds.avin` the limits of ranged types in one, with `tests/other/` a second module whose types share names with the first; `tests/values.avin`
 holds the standard library's value types.
 
 Decision: decoding from a tree is a `JsonReader` over the tree, not a second decoder, so a derived

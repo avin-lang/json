@@ -247,7 +247,7 @@ impl Missable for Json
 // value of `A`: as a field, `None` is the field left out and `Some(None)` is `null`; anywhere else
 // nothing can be left out, both are written `null`, and `null` reads as `None`.
 impl[A: JsonEncoder] JsonEncoder for Option[A]
-  static jsonEncoderSchema(defs: SchemaDefs) -> SchemaType = nullable(A.jsonEncoderSchema(defs))
+  static jsonEncoderSchema(defs: SchemaDefs) -> SchemaType = nullable(defs.encoderSchemaOf[A]())
   static jsonEncodesOption() -> bool = true
   static jsonLeavesOutNone() -> bool = A.jsonEncodesOption()
   encode(out: JsonWriter) = self match
@@ -265,7 +265,7 @@ impl[A: JsonDecoder] JsonDecoder for Option[A]
 
 // A vector and a list are arrays, the path of an error in an element naming its index.
 impl[A: JsonEncoder] JsonEncoder for Vector[A]
-  static jsonEncoderSchema(defs: SchemaDefs) -> SchemaType = ArrayType(A.jsonEncoderSchema(defs))
+  static jsonEncoderSchema(defs: SchemaDefs) -> SchemaType = ArrayType(defs.encoderSchemaOf[A]())
   encode(out: JsonWriter)
     out.beginArray()
     for a in self
@@ -284,7 +284,7 @@ private decodeElements[A: JsonDecoder](r: JsonReader) -> Result[Vector[A], JsonE
   Ok(items.toVector)
 
 impl[A: JsonEncoder] JsonEncoder for List[A]
-  static jsonEncoderSchema(defs: SchemaDefs) -> SchemaType = ArrayType(A.jsonEncoderSchema(defs))
+  static jsonEncoderSchema(defs: SchemaDefs) -> SchemaType = ArrayType(defs.encoderSchemaOf[A]())
   encode(out: JsonWriter)
     out.beginArray()
     for a in self
@@ -319,7 +319,7 @@ impl JsonMapKey for long
 // typed as the `Map` trait, as a map literal is, is written whatever map it is, and is read as the
 // map a literal of that type builds, a hash map.
 impl[K: JsonMapKey, A: JsonEncoder] JsonEncoder for Map[K, A]
-  static jsonEncoderSchema(defs: SchemaDefs) -> SchemaType = MapType(A.jsonEncoderSchema(defs))
+  static jsonEncoderSchema(defs: SchemaDefs) -> SchemaType = MapType(defs.encoderSchemaOf[A]())
   encode(out: JsonWriter) = encodeEntries(out, self.iterator())
   isJsonNone() -> bool = false
 
@@ -329,7 +329,7 @@ impl[K: JsonMapKey, A: JsonDecoder] JsonDecoder for Map[K, A]
     decodeEntries(r, Map.newBuilder[K, A]())
 
 impl[K: JsonMapKey, A: JsonEncoder] JsonEncoder for HashMap[K, A]
-  static jsonEncoderSchema(defs: SchemaDefs) -> SchemaType = MapType(A.jsonEncoderSchema(defs))
+  static jsonEncoderSchema(defs: SchemaDefs) -> SchemaType = MapType(defs.encoderSchemaOf[A]())
   encode(out: JsonWriter) = encodeEntries(out, self.iterator())
 
 impl[K: JsonMapKey, A: JsonDecoder] JsonDecoder for HashMap[K, A]
@@ -338,7 +338,7 @@ impl[K: JsonMapKey, A: JsonDecoder] JsonDecoder for HashMap[K, A]
     decodeEntries(r, HashMap.newBuilder[K, A]())
 
 impl[K: JsonMapKey, A: JsonEncoder] JsonEncoder for TreeMap[K, A]
-  static jsonEncoderSchema(defs: SchemaDefs) -> SchemaType = MapType(A.jsonEncoderSchema(defs))
+  static jsonEncoderSchema(defs: SchemaDefs) -> SchemaType = MapType(defs.encoderSchemaOf[A]())
   encode(out: JsonWriter) = encodeEntries(out, self.iterator())
 
 impl[K: JsonMapKey, A: JsonDecoder] JsonDecoder for TreeMap[K, A]

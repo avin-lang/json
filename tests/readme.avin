@@ -127,6 +127,24 @@ readmeSchema()
     """
   assertEq(json.decoderSchema[Guest]().toJson(), json.parse(expected).ok.get)
 
+type Pages = int within 1..5000
+type Share = real within 0.0..<1.0
+
+data Paper(pages: Pages, drafts: Vector[Pages], done: Share) derives JsonEncoder
+
+@test("the README's ranged types: each limit in the field's schema, in a vector too")
+readmeBounds()
+  assertEq(
+    json.encoderSchema[Paper]().definition("tests.Paper").get.variants(0).fields.map(f ->
+      f.schema.toJson()
+    ),
+    [
+    "{\"type\": \"integer\", \"minimum\": 1, \"maximum\": 5000}",
+    "{\"type\": \"array\", \"items\": {\"type\": \"integer\", \"minimum\": 1, \"maximum\": 5000}}",
+    "{\"type\": \"number\", \"minimum\": 0.0, \"exclusiveMaximum\": 1.0}",
+    ].map(text -> json.parse(text).ok.get),
+    )
+
 data TaskPatch(
     title: Option[Option[string]],
     due: Option[Option[int]],

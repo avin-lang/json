@@ -20,6 +20,10 @@ data SchemaType
   // A whole number of any size: a `BigInt`.
   IntegerType
   RealType
+  // A number of the schema `of` within limits: a ranged type such as `int within 1..5000`. The limits
+  // are JSON numbers, a `Json.Long` or a `Json.Real`, so each is exactly the type's own. The minimum is
+  // admitted, and so is the maximum unless `exclusiveMaximum` is set.
+  BoundedType(of: SchemaType, minimum: Json, maximum: Json, exclusiveMaximum: bool)
   StringType
   // A string in one of JSON Schema's formats, such as `date`, `date-time` or `uuid`.
   FormatType(format: string)
@@ -71,6 +75,12 @@ impl SchemaDefs
   // The reference to the definition of `id`.
   ref(id: FieldType) -> SchemaType = RefType(id.qualifiedText())
 
+  // The schema of what `A`'s encoder writes, as one part of another type's: `A.jsonEncoderSchema(defs)`,
+  // with the limits of `A` where it is a ranged type. A ranged type is written by its root's impl, which
+  // knows only the root, so an impl for a type holding `A`s asks here.
+  encoderSchemaOf[A: JsonEncoder]() -> SchemaType =
+    bounded(A.jsonEncoderSchema(self), typeOf[A]())
+
   // The schema of `root`, with every definition entered.
   schema(root: SchemaType, closed: bool) -> JsonSchema = JsonSchema(root, defs.toVector, closed)
 
@@ -78,7 +88,7 @@ impl SchemaDefs
 // is not required; nor, with it or without, is a field of an `Option` of an `Option`.
 encoderSchema[A: JsonEncoder](omitNone: bool = false) -> JsonSchema
   val defs = SchemaDefs(omitNone)
-  val root = A.jsonEncoderSchema(defs)
+  val root = defs.encoderSchemaOf[A]()
   defs.schema(root, true)
 
 // The schema of what `A`'s decoder reads.
@@ -86,6 +96,21 @@ decoderSchema[A: JsonDecoder]() -> JsonSchema
   val defs = SchemaDefs(false)
   val root = A.jsonDecoderSchema(defs)
   defs.schema(root, false)
+
+// The schema `s` of a value of the type `t`, with the limits of `t` where it is a ranged type of numbers
+// and `s` a number's schema. A `where` is code, which no schema shows, and a `char` interval has no
+// limits in JSON, whose schemas bound numbers only.
+private bounded(s: SchemaType, t: FieldType) -> SchemaType = t.interval() match
+  Some(i) -> within(s, i)
+  None -> s
+
+private within(s: SchemaType, i: TypeInterval) -> SchemaType = (s, i) match
+  (BoundedType(of, _, _, _), _) -> within(of, i)
+  (IntType | LongType | IntegerType, IntegerInterval(low, high)) ->
+    BoundedType(s, Json.num(low), Json.num(high), false)
+  (RealType, RealInterval(low, high, highExcluded)) ->
+    BoundedType(s, Json.num(low), Json.num(high), highExcluded)
+  _ -> s
 
 // `null` or `of`; an `Option` of an `Option` is no more than nullable, as `null` is all either writes
 // for a `None`. That a field of one may be left out is the field's `required`.
@@ -131,13 +156,14 @@ impl EncoderSchema
 
   field[F: JsonEncoder](f: FieldShape) -> EncoderSchema
     if not f.has(JsonOmit)
-      val s = F.jsonEncoderSchema(defs)
+      val s = defs.encoderSchemaOf[F]()
       val omits = defs.omitNone or F.jsonLeavesOutNone() or f.has(JsonOmitNone)
       build.field(keyOf(f), s, not (omits and mayBeNone(s)))
     self
 
 // Walks a type for its decoder's definition: a field is required unless it has a default or its type
-// a `whenMissing`.
+// a `whenMissing`. A field of a ranged type is decoded as its root, which is what `F` then is, so its
+// limits are read from the field's own type.
 private class DecoderSchema(private val defs: SchemaDefs, private val build: DefBuilder)
 
 impl ShapeTypeVisitor for DecoderSchema
@@ -151,7 +177,8 @@ impl DecoderSchema
 
   field[F: JsonDecoder](f: FieldShape) -> DecoderSchema
     if not f.has(JsonOmit)
-      build.field(keyOf(f), F.jsonDecoderSchema(defs), not f.hasDefault and F.whenMissing is None)
+      val s = bounded(F.jsonDecoderSchema(defs), f.fieldType)
+      build.field(keyOf(f), s, not f.hasDefault and F.whenMissing is None)
     self
 
 private val SchemaDialect: string = "https://json-schema.org/draft/2020-12/schema"
@@ -190,6 +217,12 @@ private typeMembers(s: SchemaType) -> Vector[(string, Json)] = s match
     )
   IntegerType -> Vector(("type", Json.Str("integer")))
   RealType -> Vector(("type", Json.Str("number")))
+  BoundedType(of, minimum, maximum, exclusiveMaximum) ->
+    typeMembers(of).filter((key, _) -> key != "minimum" and key != "maximum")
+      ++ [
+        ("minimum", minimum),
+        (if exclusiveMaximum then "exclusiveMaximum" else "maximum", maximum),
+      ]
   StringType -> Vector(("type", Json.Str("string")))
   FormatType(format) -> Vector(("type", Json.Str("string")), ("format", Json.Str(format)))
   NullableType(of) ->
