@@ -180,7 +180,7 @@ boundedByHand()
     SchemaType.ArrayType(SchemaType.IntType),
   )
 
-@test("a union is any value, its ranged member's limits with it, and is written as the member it holds")
+@test("a union is any value, so a ranged member's limits are not shown")
 unionIsAnyValue()
   assertEq(
     fieldsOf(json.encoderSchema[SbEither](), "SbEither"),
