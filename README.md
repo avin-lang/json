@@ -271,6 +271,7 @@ main()
 | --- | --- |
 | A data type or a class deriving them | An object of its fields by name (a class's constructor parameters), in order; a type of several variants writes its variant's name first under `"type"`, or its `@JsonTag`'s key |
 | `bool`, `int`, `long`, `real`, `string` | `true`/`false`, a number, a string; a NaN or an infinity as `null` |
+| A literal type, `"GET" \| "POST"` | As its root's value: a string |
 | `Option[A]` | `null` for `None`, and the value otherwise |
 | `Vector[A]`, `List[A]` | An array |
 | `Map[K, A]`, `HashMap[K, A]`, `TreeMap[K, A]` | An object, in the map's order; `K` is a `JsonMapKey`: a `string`, or an `int` or a `long` written as its digits, or a `Date` or a `Uuid` as its text |
@@ -289,7 +290,7 @@ main()
 - **A number** is read as an `int` or a `long` where it is a whole number in range, written plainly
   or as `3.0` or `1e3`; any other is an error naming the number. A `real` takes any number, and no
   `null`, so a NaN written out does not read back.
-- **A value its type refuses** is an error, never a trap: a field of a ranged or predicate type
+- **A value its type refuses** is an error, never a trap: a field of a ranged, predicate or literal type
   whose value is outside it, placed at the field, and an object that breaks an `invariant` of its
   type, placed at the object's end, with the reason a trap would have given.
 - **An error's `path`** is the steps from the document's top to the value at fault, written
@@ -432,6 +433,7 @@ json.decoderSchema[Guest]().toJson()  // wrapped here:
 | `bool`, `real`, `string` | `{"type": "boolean"}`, `{"type": "number"}`, `{"type": "string"}` |
 | `int`, `long` | `{"type": "integer"}` with the type's `minimum` and `maximum`, so the two differ |
 | A field of a ranged type, or an item, value or `Option` of one | Its root's, with the type's own `minimum` and `maximum`: a `BoundedType` |
+| A field of a literal type, or an item, value or `Option` of one | Its root's `type` and the type's values, `{"type": "string", "enum": ["GET", "POST"]}`: an `EnumType` |
 | A value type of the standard library | [As listed with it](#the-standard-librarys-value-types): an `IntegerType`, a `RealType`, a `StringType` or a `FormatType(format)` |
 | `Option[A]` | `anyOf` `A`'s and `{"type": "null"}`; an `Option` of an `Option` is no more than nullable, and a field of one is not required, written or read |
 | `Vector[A]`, `List[A]` | `{"type": "array", "items": …}` |
@@ -459,6 +461,9 @@ The choices behind it:
 - **A ranged type is `BoundedType(of, minimum, maximum, exclusiveMaximum)`**: `of` is its root's schema,
   and the two limits are `Json` numbers, so a `long`'s are exact where a `real` would round them, and a
   `real`'s read back as the same `real`s. A range over a range shows the narrower.
+- **A literal type is `EnumType(of, values)`**: `of` is its root's schema and the values are `Json`, in the
+  order the program first writes them. A union of literal types of several roots, `"auto" | 0`, has the
+  values alone, its `of` being `Anything`; a union with any other member is any value.
 - **The decoder checks more than the schema shows.** A `where` and an `invariant` are code, which JSON
   Schema has no words for: a type with a `where` shows its interval if it has one and otherwise its
   root's schema, and a type with an invariant shows its fields. A `char` interval is not shown, since
@@ -490,7 +495,8 @@ The choices behind it:
   overrides one to give its schema: a `SchemaType` alone, or a definition of its own, entered with
   `defs.enter(id)`, given with `defs.define(def)` and referred to with `defs.ref(id)`. An encoder's
   impl for a type holding `A`s takes their schema from `defs.encoderSchemaOf[A]()`, which has the
-  limits of a ranged `A`; `A.jsonEncoderSchema(defs)` is the root's impl, and has none.
+  limits of a ranged `A` and the values of a literal one; `A.jsonEncoderSchema(defs)` is the root's
+  impl, and has neither.
 
 ## Over HTTP
 
@@ -541,7 +547,8 @@ A `BodyError`'s `status` and `response` give its status and that answer.
 `avin test` in this directory runs the package's tests, in `tests/`; `tests/readme.avin` holds this
 page's examples; `tests/tree.avin` holds decoding from and encoding to a `Json` value, each shape of
 type checked against its text; `tests/schema.avin` holds schemas, each rendered document compared
-whole, `tests/schema_bounds.avin` the limits of ranged types in one, with `tests/other/` a second module whose types share names with the first; `tests/values.avin`
+whole, `tests/schema_bounds.avin` the limits of ranged types in one, `tests/schema_literals.avin` the
+values of literal types, with `tests/other/` a second module whose types share names with the first; `tests/values.avin`
 holds the standard library's value types.
 
 Decision: decoding from a tree is a `JsonReader` over the tree, not a second decoder, so a derived

@@ -1,0 +1,92 @@
+module tests
+
+// The values of a literal type in a schema: listed wherever the type stands, to write and to read, under
+// its root's type.
+import dev.avinlang.json
+import dev.avinlang.json.{Json, JsonDecoder, JsonEncoder, JsonSchema, SchemaType}
+
+type SlMethod = "GET" | "POST"
+type SlShort = SlMethod where self.charCount < 4
+type SlBig = 9007199254740993 | 9007199254740994
+
+data SlRequest(
+    method: SlMethod,
+    short: SlShort,
+    version: 1 | 2 = 1,
+    big: SlBig,
+    secure: true,
+    text: string,
+) derives JsonEncoder, JsonDecoder
+
+data SlHeld(
+    maybe: Option[SlMethod],
+    many: Vector[SlMethod],
+    listed: List[1 | 2],
+    byName: Map[string, SlMethod],
+    size: "auto" | 0,
+    width: "auto" | int,
+) derives JsonEncoder
+
+private fieldsOf(schema: JsonSchema, name: string) -> Vector[string] =
+  schema.definition(s"tests.$name").get.variants(0).fields.map(f ->
+    s"${f.key}: ${f.schema.toJson().render}"
+  )
+
+private val MethodJson: string = "{\"type\":\"string\",\"enum\":[\"GET\",\"POST\"]}"
+
+@test("a field of a literal type lists its values, the same to write and to read")
+literalSchemaFields()
+  val expected = [
+    s"method: $MethodJson",
+    s"short: $MethodJson",
+    "version: {\"type\":\"integer\",\"enum\":[1,2]}",
+    "big: {\"type\":\"integer\",\"enum\":[9007199254740993,9007199254740994]}",
+    "secure: {\"type\":\"boolean\",\"enum\":[true]}",
+    "text: {\"type\":\"string\"}",
+  ]
+  assertEq(fieldsOf(json.encoderSchema[SlRequest](), "SlRequest"), expected)
+  assertEq(fieldsOf(json.decoderSchema[SlRequest](), "SlRequest"), expected)
+  val read = json.decoderSchema[SlRequest]().definition("tests.SlRequest").get.variants(0).fields
+  assertEq(read.filter(f -> not f.required).map(f -> f.key), ["version"])
+
+@test("a literal type inside an Option, a vector, a list, a map and a union is listed there")
+literalSchemaContainers()
+  assertEq(
+    fieldsOf(json.encoderSchema[SlHeld](), "SlHeld"),
+    [
+      s"maybe: {\"anyOf\":[$MethodJson,{\"type\":\"null\"}]}",
+      s"many: {\"type\":\"array\",\"items\":$MethodJson}",
+      "listed: {\"type\":\"array\",\"items\":{\"type\":\"integer\",\"enum\":[1,2]}}",
+      s"byName: {\"type\":\"object\",\"additionalProperties\":$MethodJson}",
+      "size: {\"enum\":[\"auto\",0]}",
+      "width: {}",
+    ],
+  )
+
+@test("a union of literals is always written, and one of any value may be left out")
+literalSchemaRequired()
+  val written = json.encoderSchema[SlHeld](omitNone = true).definition("tests.SlHeld").get
+  assertEq(
+    written.variants(0).fields.filter(f -> not f.required).map(f -> f.key),
+    ["maybe", "width"],
+  )
+
+@test("a literal type at the root of a schema")
+literalSchemaRoot()
+  assertEq(
+    json.encoderSchema[SlMethod]().root,
+    SchemaType.EnumType(SchemaType.StringType, [Json.str("GET"), Json.str("POST")]),
+  )
+
+@test("the values shown are the ones the decoder takes")
+literalSchemaIsTheDecoders()
+  val other = "\"short\":\"GET\",\"big\":9007199254740993,\"secure\":true,\"text\":\"\""
+  val method =
+    json.decoderSchema[SlRequest]().definition("tests.SlRequest").get.variants(0).fields(0)
+  val listed = method.schema match
+    SchemaType.EnumType(_, values) -> values
+    _ -> []
+  assertEq(listed.length, 2)
+  for v in listed
+    assert(json.decode[SlRequest](s"{\"method\":${v.render},$other}") is Ok(_), v.render)
+  assert(json.decode[SlRequest](s"{\"method\":\"PUT\",$other}") is Err(_))

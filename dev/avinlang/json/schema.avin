@@ -24,6 +24,9 @@ data SchemaType
   // are JSON numbers, a `Json.Long` or a `Json.Real`, so each is exactly the type's own. The minimum is
   // admitted, and so is the maximum unless `exclusiveMaximum` is set.
   BoundedType(of: SchemaType, minimum: Json, maximum: Json, exclusiveMaximum: bool)
+  // One of the listed values: a literal type such as `"GET" | "POST"`, whose values are of the schema
+  // `of`, or a union of literal types of several roots, `"auto" | 0`, where `of` is `Anything`.
+  EnumType(of: SchemaType, values: Vector[Json])
   StringType
   // A string in one of JSON Schema's formats, such as `date`, `date-time` or `uuid`.
   FormatType(format: string)
@@ -76,10 +79,10 @@ impl SchemaDefs
   ref(id: FieldType) -> SchemaType = RefType(id.qualifiedText())
 
   // The schema of what `A`'s encoder writes, as one part of another type's: `A.jsonEncoderSchema(defs)`,
-  // with the limits of `A` where it is a ranged type. A ranged type is written by its root's impl, which
-  // knows only the root, so an impl for a type holding `A`s asks here.
+  // with the limits of `A` where it is a ranged type and its values where it is a literal type. Either is
+  // written by its root's impl, which knows only the root, so an impl for a type holding `A`s asks here.
   encoderSchemaOf[A: JsonEncoder]() -> SchemaType =
-    bounded(A.jsonEncoderSchema(self), typeOf[A]())
+    narrowed(A.jsonEncoderSchema(self), typeOf[A]())
 
   // The schema of `root`, with every definition entered.
   schema(root: SchemaType, closed: bool) -> JsonSchema = JsonSchema(root, defs.toVector, closed)
@@ -96,6 +99,25 @@ decoderSchema[A: JsonDecoder]() -> JsonSchema
   val defs = SchemaDefs(false)
   val root = A.jsonDecoderSchema(defs)
   defs.schema(root, false)
+
+// The schema `s` of a value of the type `t`, with what `t` narrows its root to: the values of a literal
+// type, or else the limits of a ranged one.
+private narrowed(s: SchemaType, t: FieldType) -> SchemaType =
+  val values = t.literals()
+  if values.nonEmpty then listing(s, values) else bounded(s, t)
+
+// `s` limited to `values`, where `s` is the schema of their root, or `Anything`, which a union of several
+// roots has. An impl of the program's own that gives another schema writes something else than the
+// values, so its schema stands.
+private listing(s: SchemaType, values: Vector[TypeLiteral]) -> SchemaType = s match
+  Anything | BoolType | IntType | LongType | StringType -> EnumType(s, values.map(literalJson))
+  _ -> s
+
+private literalJson(value: TypeLiteral) -> Json = value match
+  StringLiteral(text) -> Json.Str(text)
+  IntegerLiteral(n) -> Json.num(n)
+  CharLiteral(c) -> Json.Str(s"$c")
+  BoolLiteral(b) -> Json.Bool(b)
 
 // The schema `s` of a value of the type `t`, with the limits of `t` where it is a ranged type of numbers
 // and `s` a number's schema. A `where` is code, which no schema shows, and a `char` interval has no
@@ -162,8 +184,8 @@ impl EncoderSchema
     self
 
 // Walks a type for its decoder's definition: a field is required unless it has a default or its type
-// a `whenMissing`. A field of a ranged type is decoded as its root, which is what `F` then is, so its
-// limits are read from the field's own type.
+// a `whenMissing`. A field of a ranged or a literal type is decoded as its root, which is what `F` then
+// is, so its limits or its values are read from the field's own type.
 private class DecoderSchema(private val defs: SchemaDefs, private val build: DefBuilder)
 
 impl ShapeTypeVisitor for DecoderSchema
@@ -177,7 +199,7 @@ impl DecoderSchema
 
   field[F: JsonDecoder](f: FieldShape) -> DecoderSchema
     if not f.has(JsonOmit)
-      val s = bounded(F.jsonDecoderSchema(defs), f.fieldType)
+      val s = narrowed(F.jsonDecoderSchema(defs), f.fieldType)
       build.field(keyOf(f), s, not f.hasDefault and F.whenMissing is None)
     self
 
@@ -223,6 +245,9 @@ private typeMembers(s: SchemaType) -> Vector[(string, Json)] = s match
         ("minimum", minimum),
         (if exclusiveMaximum then "exclusiveMaximum" else "maximum", maximum),
       ]
+  EnumType(of, values) ->
+    typeMembers(of).filter((key, _) -> key != "minimum" and key != "maximum")
+      ++ [("enum", Json.Arr(values))]
   StringType -> Vector(("type", Json.Str("string")))
   FormatType(format) -> Vector(("type", Json.Str("string")), ("format", Json.Str(format)))
   NullableType(of) ->

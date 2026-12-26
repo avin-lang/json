@@ -1,0 +1,60 @@
+module tests
+
+// A field of a literal type: written as its root's value, and read as one of its values. Any other
+// is a decoding error that names the field and the values allowed.
+import dev.avinlang.json
+import dev.avinlang.json.{JsonDecoder, JsonEncoder, JsonTag}
+
+type LfMethod = "GET" | "POST"
+
+data LfRequest(
+    method: LfMethod,
+    version: 1 | 2 = 1,
+    secure: true = true,
+) derives Eq, JsonEncoder, JsonDecoder
+
+data LfLog(
+    methods: Vector[LfMethod],
+    last: Option[LfMethod],
+    by: Map[string, 1 | 2],
+) derives JsonEncoder
+
+@JsonTag("kind")
+data LfItem derives Eq, JsonEncoder, JsonDecoder
+  LfCall(method: LfMethod)
+  LfIdle
+
+// `text` decoded from its text, and from a source and a tree, which must agree with it.
+private lfRead[A: JsonDecoder & Display](text: string) -> string
+  val shown = json.decode[A](text) match
+    Ok(a) -> s"$a"
+    Err(e) -> s"$e"
+  assertEq(pieceDisagreements[A](text), Vector.empty[string]())
+  shown
+
+@test("a field of a literal type is written as its root and reads back")
+literalRoundTrip()
+  for method in LfMethod.values
+    val r = LfRequest(method, 2)
+    val text = json.encode(r)
+    assertEq(text, s"{\"method\":\"$method\",\"version\":2,\"secure\":true}")
+    assertEq(json.decode[LfRequest](text), Ok(r))
+  assertEq(lfRead[LfRequest]("{\"method\":\"GET\"}"), "LfRequest(GET, 1, true)")
+  assertEq(
+    json.encode(LfLog(["GET"], Some("POST"), {"a": 2})),
+    "{\"methods\":[\"GET\"],\"last\":\"POST\",\"by\":{\"a\":2}}",
+  )
+  assertEq(json.decode[LfItem](json.encode[LfItem](LfCall("POST"))), Ok(LfCall("POST")))
+
+@test(
+  "a value outside a field's literal type is an error with the field's path and the values allowed"
+)
+literalRefusals()
+  val method = lfRead[LfRequest]("{\"method\":\"PUT\"}")
+  assert(method.contains("method") and method.contains("\"GET\" | \"POST\""), method)
+  val version = lfRead[LfRequest]("{\"method\":\"GET\",\"version\":3}")
+  assert(version.contains("version") and version.contains("3 is not 1 | 2"), version)
+  val secure = lfRead[LfRequest]("{\"method\":\"GET\",\"secure\":false}")
+  assert(secure.contains("secure") and secure.contains("true"), secure)
+  val tagged = lfRead[LfItem]("{\"kind\":\"LfCall\",\"method\":\"PUT\"}")
+  assert(tagged.contains("\"GET\" | \"POST\""), tagged)
