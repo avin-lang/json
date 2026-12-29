@@ -10,7 +10,9 @@ data JsonError(message: string, line: long, column: long, offset: long, path: Li
 
 // One step of a path into a document: a member's key, or an element's index.
 data PathStep
+  // The member whose key is `name`.
   Key(name: string)
+  // The element at `at`, counted from 0.
   Index(at: int)
 
 impl JsonError

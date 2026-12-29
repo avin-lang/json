@@ -11,16 +11,27 @@ import avin.io.Reader
 // One step through JSON text: the start or end of an array or object, a member's name, a value
 // that holds no others, or the end of the text after the one value it holds.
 data JsonEvent
+  // The `{` that begins an object.
   StartObject
+  // The `}` that ends an object.
   EndObject
+  // The `[` that begins an array.
   StartArray
+  // The `]` that ends an array.
   EndArray
+  // A member's key; the member's value comes next.
   MemberName(name: string)
+  // A string.
   StringValue(value: string)
+  // A whole number that fits a `long`.
   LongValue(value: long)
+  // Any other number.
   RealValue(value: real)
+  // `true` or `false`.
   BoolValue(value: bool)
+  // `null`.
   NullValue
+  // The end of the text, after its one value.
   EndOfText
 
 impl JsonEvent
@@ -868,6 +879,7 @@ class JsonReader(
     if not wellFormed(n) then return fault("bytes that are not UTF-8")
     fault(s"unexpected '${string.fromUtf8Lossy(chunk.slice(pos, pos + n))}' $context")
 
+// Making readers: of text, of bytes, of a `Reader`, or of a `Json` value.
 object JsonReader
   // A reader of the text `source` gives, read a piece at a time as events are asked for. Arrays
   // and objects may nest `maxDepth` deep, as in `parse`.

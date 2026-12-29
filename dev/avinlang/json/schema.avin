@@ -12,6 +12,7 @@ module dev.avinlang.json
 data SchemaType
   // Any value at all: the schema of a hand-written impl that does not give one, and of `Json`.
   Anything
+  // `true` or `false`.
   BoolType
   // A whole number within an `int`'s range.
   IntType
@@ -19,6 +20,7 @@ data SchemaType
   LongType
   // A whole number of any size: a `BigInt`.
   IntegerType
+  // Any number.
   RealType
   // A number of the schema `of` within limits: a ranged type such as `int within 1..5000`. The limits
   // are JSON numbers, a `Json.Long` or a `Json.Real`, so each is exactly the type's own. The minimum is
@@ -27,6 +29,7 @@ data SchemaType
   // One of the listed values: a literal type such as `"GET" | "POST"`, whose values are of the schema
   // `of`, or a union of literal types of several roots, `"auto" | 0`, where `of` is `Anything`.
   EnumType(of: SchemaType, values: Vector[Json])
+  // Any string.
   StringType
   // A string in one of JSON Schema's formats, such as `date`, `date-time` or `uuid`.
   FormatType(format: string)

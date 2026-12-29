@@ -50,6 +50,7 @@ class JsonWriter(out: Writer, val omitNone: bool = false, private val building: 
         then Obj(Vector.tabulate(top.items.length, i -> (top.keys(i), top.items(i))))
       else Arr(top.items.toVector))
 
+  // Begins an object: its keys and values follow, then `endObject`.
   beginObject()
     if building
       open.addOne(TreeBuild(true))
@@ -58,6 +59,7 @@ class JsonWriter(out: Writer, val omitNone: bool = false, private val building: 
     out.writeChar('{')
     separate = false
 
+  // Ends the object begun last.
   endObject()
     if building
       end()
@@ -65,6 +67,7 @@ class JsonWriter(out: Writer, val omitNone: bool = false, private val building: 
     out.writeChar('}')
     after()
 
+  // Begins an array: its elements follow, then `endArray`.
   beginArray()
     if building
       open.addOne(TreeBuild(false))
@@ -73,6 +76,7 @@ class JsonWriter(out: Writer, val omitNone: bool = false, private val building: 
     out.writeChar('[')
     separate = false
 
+  // Ends the array begun last.
   endArray()
     if building
       end()
@@ -90,6 +94,7 @@ class JsonWriter(out: Writer, val omitNone: bool = false, private val building: 
     out.writeChar(':')
     separate = false
 
+  // A string, quoted and escaped.
   string(s: string)
     if building
       put(Str(s))
@@ -98,6 +103,7 @@ class JsonWriter(out: Writer, val omitNone: bool = false, private val building: 
     writeQuoted(out, s, false)
     after()
 
+  // A whole number.
   long(n: long)
     if building
       put(Long(n))
@@ -139,6 +145,7 @@ class JsonWriter(out: Writer, val omitNone: bool = false, private val building: 
     out.write(text)
     after()
 
+  // `true` or `false`.
   bool(b: bool)
     if building
       put(Bool(b))
@@ -147,6 +154,7 @@ class JsonWriter(out: Writer, val omitNone: bool = false, private val building: 
     out.write(if b then "true" else "false")
     after()
 
+  // `null`.
   writeNull()
     if building
       put(Null)
@@ -164,6 +172,7 @@ class JsonWriter(out: Writer, val omitNone: bool = false, private val building: 
     writeJson(out, value, 0, 0, false)
     after()
 
+// Making a writer that builds a `Json` value instead of text.
 object JsonWriter
   // A writer that builds a tree: the encoders write to it as to any writer, and `tree` is the value.
   toTree(omitNone: bool = false) -> JsonWriter = JsonWriter(StringWriter(), omitNone, true)

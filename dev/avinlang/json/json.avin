@@ -1,3 +1,8 @@
+// JSON: values read from text and written as text, and a program's own types encoded and decoded.
+//
+// [Json] is any JSON value, with [parse] to read one and `render` and `pretty` to write it. A type
+// that derives [JsonEncoder] and [JsonDecoder] is written and read directly, by its fields' names.
+// [JsonReader] and [JsonWriter] go through a document of any length one event at a time.
 module dev.avinlang.json
 
 // A JSON value. A number is kept as a `Long` when the text writes a whole number that fits a `long`,
@@ -6,12 +11,19 @@ module dev.avinlang.json
 // order they were written, every one of them, so a document read and written again comes back in
 // its own order.
 data Json
+  // `null`.
   Null
+  // `true` or `false`.
   Bool(value: bool)
+  // A whole number that fits a `long`.
   Long(value: long)
+  // Any other number.
   Real(value: real)
+  // A string.
   Str(value: string)
+  // An array: its elements, in order.
   Arr(items: Vector[Json])
+  // An object: its members, each a key and a value, in the order they were written.
   Obj(members: Vector[(string, Json)])
 
 // Making values: `Json.obj(("id", Json.num(7)), ("tags", Json.arr(Json.str("a"))))`.
@@ -35,10 +47,12 @@ object Json
   num(value: real) -> Json = Real(value)
 
 impl Json
+  // Whether this is `null`.
   isNull -> bool = self match
     Null -> true
     _ -> false
 
+  // The `bool` this is; None for any other value.
   asBool -> Option[bool] = self match
     Bool(b) -> Some(b)
     _ -> None
@@ -61,6 +75,7 @@ impl Json
     Long(n) -> Some(real(n))
     _ -> None
 
+  // The string this is; None for any other value.
   asString -> Option[string] = self match
     Str(s) -> Some(s)
     _ -> None

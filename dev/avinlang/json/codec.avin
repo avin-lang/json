@@ -10,7 +10,9 @@ import avin.io.Reader
 // A value that writes itself as JSON. `isJsonNone` is whether the value is an `Option`'s `None`, which a
 // field marked `@JsonOmitNone`, or any field written by a writer that omits `None`, leaves out.
 trait JsonEncoder
+  // Writes the value to `out`, as one whole JSON value.
   encode(out: JsonWriter)
+  // Whether the value is an `Option`'s `None`, which a field that omits `None` leaves out.
   isJsonNone() -> bool = false
   // The schema of what `encode` writes, adding the definitions it reaches to `defs`: a derived
   // encoder's is its definition's reference, and a hand-written impl's is `Anything` unless it says.
@@ -25,6 +27,7 @@ trait JsonEncoder
 // for its type, the one every format's decoder shares: `Some(None)` for an `Option`, and otherwise
 // `None`, an absence that is an error.
 trait JsonDecoder: Missable
+  // Reads the next value of `r`, whole, as a value of the type; an error says what is wrong and where.
   static decode(r: JsonReader) -> Result[Self, JsonError]
   // The schema of what `decode` reads, as `JsonEncoder.jsonEncoderSchema` is of what is written.
   static jsonDecoderSchema(defs: SchemaDefs) -> SchemaType = Anything
@@ -299,7 +302,9 @@ impl[A: JsonDecoder] JsonDecoder for List[A]
 // A type whose values are an object's keys: a string as itself, and an `int` or a `long` as its
 // decimal digits, read back only from exactly what `toLongOption` reads.
 trait JsonMapKey
+  // The value as an object's key.
   jsonKey -> string
+  // The value `key` is written for, or `None` where it is no key of the type.
   static fromJsonKey(key: string) -> Option[Self]
 
 impl JsonMapKey for string
