@@ -72,12 +72,10 @@ rangedRefusals()
     rfRead[RfPaper]("{\"page_count\":1,\"even\":3}"),
     "even: 3 is not a RfEven (self rem 2 == 0) at line 1, column 24",
   )
-  assert(rfRead[RfOthers]("{\"share\":1.5,\"name\":\"a\"}").startsWith(
-    "share: 1.5 is out of range for RfShare"
-  ))
-  assert(
-    rfRead[RfOthers]("{\"share\":1,\"name\":\"\"}").startsWith("name: the value is not a RfName")
-  )
+  assert(rfRead[RfOthers]("{\"share\":1.5,\"name\":\"a\"}")
+    .startsWith("share: 1.5 is out of range for RfShare"))
+  assert(rfRead[RfOthers]("{\"share\":1,\"name\":\"\"}")
+    .startsWith("name: the value is not a RfName"))
   // What the root refuses is the root's error.
   assertEq(
     rfRead[RfPaper]("{\"page_count\":\"1\"}"),
@@ -87,14 +85,11 @@ rangedRefusals()
 
 @test("the path to a refused value goes through arrays, maps, options and variants")
 rangedPaths()
-  assert(rfRead[RfShelf](
-    "{\"papers\":[{\"page_count\":1},{\"page_count\":0}],\"by\":{}}"
-  ).startsWith("papers[1].page_count: 0 is"))
-  assert(rfRead[RfShelf](
-    "{\"papers\":[],\"best\":{\"page_count\":0},\"by\":{}}"
-  ).startsWith("best.page_count: 0 is"))
-  assert(rfRead[RfShelf](
-    "{\"papers\":[],\"by\":{\"k\":{\"page_count\":0}}}"
-  ).startsWith("by.k.page_count: 0 is"))
+  assert(rfRead[RfShelf]("{\"papers\":[{\"page_count\":1},{\"page_count\":0}],\"by\":{}}")
+    .startsWith("papers[1].page_count: 0 is"))
+  assert(rfRead[RfShelf]("{\"papers\":[],\"best\":{\"page_count\":0},\"by\":{}}")
+    .startsWith("best.page_count: 0 is"))
+  assert(rfRead[RfShelf]("{\"papers\":[],\"by\":{\"k\":{\"page_count\":0}}}")
+    .startsWith("by.k.page_count: 0 is"))
   assert(rfRead[RfItem]("{\"kind\":\"RfBook\",\"pages\":-1}").startsWith("pages: -1 is"))
   assertEq(rfRead[RfItem]("{\"kind\":\"RfBook\",\"pages\":4}"), "RfBook(4)")

@@ -143,10 +143,10 @@ grammarFaultPath()
 
 @test("a failure of the source to read is an error at the place reading stopped, with the path of the value being read")
 decodeReadFailure()
-  val e = json.decode[Order](
-    Failing(utf8("{\"id\": 1, \"items\": [{\"name\": \"ab")),
-    json.defaultMaxDepth,
-  ).err.get
+  val e = json
+    .decode[Order](Failing(utf8("{\"id\": 1, \"items\": [{\"name\": \"ab")), json.defaultMaxDepth)
+    .err
+    .get
   assertEq(e.message, "the text could not be read: timed out")
   assertEq(e.pathText(), "items[0].name")
   assertEq(

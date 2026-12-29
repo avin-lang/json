@@ -59,9 +59,11 @@ readmeDerived()
   assertEq(json.encode(Member("Ada", 36, None)), "{\"full_name\":\"Ada\",\"age\":36,\"home\":null}")
   assertEq(json.encode[Outline](Ring(1.5)), "{\"kind\":\"Ring\",\"radius\":1.5}")
   assertEq(
-    json.decode[Member](
-      "{\"full_name\": \"Ada\", \"age\": 36, \"home\": {\"street\": 1}}"
-    ).err.get.toString,
+    json
+      .decode[Member]("{\"full_name\": \"Ada\", \"age\": 36, \"home\": {\"street\": 1}}")
+      .err
+      .get
+      .toString,
     "home.street: expected a string, found a number at line 1, column 52",
   )
 
@@ -139,11 +141,11 @@ readmeBounds()
       f.schema.toJson()
     ),
     [
-    "{\"type\": \"integer\", \"minimum\": 1, \"maximum\": 5000}",
-    "{\"type\": \"array\", \"items\": {\"type\": \"integer\", \"minimum\": 1, \"maximum\": 5000}}",
-    "{\"type\": \"number\", \"minimum\": 0.0, \"exclusiveMaximum\": 1.0}",
+      "{\"type\": \"integer\", \"minimum\": 1, \"maximum\": 5000}",
+      "{\"type\": \"array\", \"items\": {\"type\": \"integer\", \"minimum\": 1, \"maximum\": 5000}}",
+      "{\"type\": \"number\", \"minimum\": 0.0, \"exclusiveMaximum\": 1.0}",
     ].map(text -> json.parse(text).ok.get),
-    )
+  )
 
 data TaskPatch(
     title: Option[Option[string]],

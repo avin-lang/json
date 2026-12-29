@@ -300,10 +300,11 @@ derivedErrors()
     "[0].cost: expected a number, found a string at line 1, column 65",
   )
   assertEq(
-    json.decode[Task](Json.obj(
-      ("name", Json.str("a")),
-      ("due", Json.str("soon")),
-    )).err.get.toString,
+    json
+      .decode[Task](Json.obj(("name", Json.str("a")), ("due", Json.str("soon"))))
+      .err
+      .get
+      .toString,
     "due: \"soon\" is not a date (expected a digit of the year at byte 0)",
   )
 

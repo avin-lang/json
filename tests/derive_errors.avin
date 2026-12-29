@@ -123,9 +123,10 @@ indexPaths()
 
 @test("the path is kept as steps, outermost first, and written with dots and brackets")
 pathSteps()
-  val e = json.decode[
-    Vector[Resident],
-  ]("[{\"full_name\":\"A\",\"age\":1,\"home\":{\"street\":2}}]").err.get
+  val e = json
+    .decode[Vector[Resident]]("[{\"full_name\":\"A\",\"age\":1,\"home\":{\"street\":2}}]")
+    .err
+    .get
   assertEq(e.path, [PathStep.Index(0), PathStep.Key("home"), PathStep.Key("street")])
   assertEq(e.pathText(), "[0].home.street")
   assertEq((e.line, e.column, e.offset), (1, 44, 43))

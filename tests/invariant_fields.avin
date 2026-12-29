@@ -34,4 +34,9 @@ invariantFields()
 @test("a class that breaks an invariant is an error too")
 invariantClass()
   assertEq(json.decode[IvRange]("{\"lo\":1,\"hi\":2}").ok.get.hi, 2)
-  assert(json.decode[IvRange]("{\"lo\":3,\"hi\":2}").err.get.message.contains("invariant of IvRange failed"))
+  assert(json
+    .decode[IvRange]("{\"lo\":3,\"hi\":2}")
+    .err
+    .get
+    .message
+    .contains("invariant of IvRange failed"))
