@@ -1,0 +1,344 @@
+module tests
+
+// The schema of a union: any of its members', each once, with `null` beside them where one of them may
+// be `None`, and that each member's encoder writes what the schema says.
+import avin.time.Period
+import dev.avinlang.json
+
+import dev.avinlang.json.{
+  Json, JsonEncoder, JsonOmitNone, JsonSchema, JsonTag, JsonWriter, SchemaDefs, SchemaType
+}
+
+type SuPages = int within 1..5000
+type SuShare = real within 0.0..<1.0
+type SuEven = int where self rem 2 == 0
+
+data SuItem(id: int) derives JsonEncoder
+data SuNote(text: string) derives JsonEncoder
+
+@JsonTag("kind")
+data SuShape derives JsonEncoder
+  SuRound(radius: real)
+  SuSquare(side: real)
+  SuEmpty
+
+data SuPlain(
+    either: int | string,
+    turned: string | int,
+    three: bool | string | real,
+    widths: int | long,
+    same: Period | string,
+    sameAndMore: Period | string | int,
+) derives JsonEncoder
+
+data SuNarrow(
+    pages: SuPages | string,
+    share: string | SuShare,
+    even: SuEven | string,
+    size: "auto" | int,
+    pick: "auto" | "none" | SuPages,
+    literals: "auto" | 0,
+    roots: true | "on" | 1 | 2,
+) derives JsonEncoder
+
+data SuHeld(
+    many: Vector[int | string],
+    byName: Map[string, int | string],
+    listOr: Vector[int] | string,
+    deep: Vector[Vector[bool | int] | string],
+) derives JsonEncoder
+
+data SuNull(
+    outside: Option[int | string],
+    inside: Option[int] | string,
+    both: Option[Option[int] | string],
+    two: Option[int] | Option[string],
+    maybeItem: Option[SuItem | string],
+    maybeSame: Option[Period] | string,
+    never: int | string,
+    @JsonOmitNone marked: Option[int] | string,
+) derives JsonEncoder
+
+data SuNamed(first: SuItem | SuNote | int, again: SuItem | string) derives JsonEncoder
+
+data SuTree(kids: Vector[SuTree | string]) derives JsonEncoder
+
+data SuLeft(right: SuRight | int) derives JsonEncoder
+data SuRight(left: Option[SuLeft | string]) derives JsonEncoder
+
+data SuBox[A](value: A | string) derives JsonEncoder
+
+// An encoder that gives no schema.
+class SuQuiet
+
+impl JsonEncoder for SuQuiet
+  encode(out: JsonWriter) = out.string("quiet")
+
+// An encoder whose own schema is a union's.
+class SuLoud
+
+impl JsonEncoder for SuLoud
+  static jsonEncoderSchema(defs: SchemaDefs) -> SchemaType = defs.encoderSchemaOf[int | string]()
+  encode(out: JsonWriter) = out.string("loud")
+
+data SuAny(
+    json: Json | int,
+    quiet: SuQuiet | int,
+    maybe: Option[Json] | string,
+    known: int | string,
+    loud: SuLoud | bool,
+    maybeLoud: Option[SuLoud],
+) derives JsonEncoder
+
+// The keys of the fields of `schema`'s definition `name` that an object may lack.
+private suOptionalOf(schema: JsonSchema, name: string) -> Vector[string] =
+  schema.definition(s"tests.$name").get.variants(0).fields.filter(f -> not f.required).map(f ->
+    f.key
+  )
+
+private val SuIntJson: string =
+  "{\"type\":\"integer\",\"minimum\":-2147483648,\"maximum\":2147483647}"
+
+private val SuLongJson: string =
+  "{\"type\":\"integer\",\"minimum\":-9223372036854775808,\"maximum\":9223372036854775807}"
+
+private val SuShareJson: string =
+  "{\"type\":\"number\",\"minimum\":0.0,\"exclusiveMaximum\":1.0}"
+
+private val SuTextJson: string = "{\"type\":\"string\"}"
+private val SuBoolJson: string = "{\"type\":\"boolean\"}"
+private val SuNullJson: string = "{\"type\":\"null\"}"
+
+private suAnyOf(schemas: Vector[string]) -> string = s"{\"anyOf\":[${schemas.mkString(",")}]}"
+private suArrayOf(items: string) -> string = s"{\"type\":\"array\",\"items\":$items}"
+private suRefTo(name: string) -> string = s"{\"$$ref\":\"#/$$defs/tests.$name\"}"
+
+@test("a union is any of its members, in one order, and equal schemas are listed once")
+unionMembers()
+  assertEq(
+    fieldsOf(json.encoderSchema[SuPlain](), "SuPlain"),
+    [
+      s"either: ${suAnyOf([SuIntJson, SuTextJson])}",
+      s"turned: ${suAnyOf([SuIntJson, SuTextJson])}",
+      s"three: ${suAnyOf([SuBoolJson, "{\"type\":\"number\"}", SuTextJson])}",
+      s"widths: ${suAnyOf([SuIntJson, SuLongJson])}",
+      s"same: $SuTextJson",
+      s"sameAndMore: ${suAnyOf([SuTextJson, SuIntJson])}",
+    ],
+  )
+
+@test("a union at the root of a schema is an AnyOfType")
+unionRoot()
+  assertEq(
+    json.encoderSchema[string | int]().root,
+    SchemaType.AnyOfType([SchemaType.IntType, SchemaType.StringType]),
+  )
+  assertEq(
+    json.encoderSchema[int | string]().toJson().render,
+    "{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\","
+      + s"\"anyOf\":[$SuIntJson,$SuTextJson]}",
+  )
+  assertEq(json.encoderSchema[Period | string]().root, SchemaType.StringType)
+
+@test("a ranged member shows its limits and a literal one its values; literals alone are one enum")
+unionNarrowed()
+  assertEq(
+    fieldsOf(json.encoderSchema[SuNarrow](), "SuNarrow"),
+    [
+      s"pages: ${suAnyOf([PagesJson, SuTextJson])}",
+      s"share: ${suAnyOf([SuShareJson, SuTextJson])}",
+      s"even: ${suAnyOf([SuIntJson, SuTextJson])}",
+      s"size: ${suAnyOf([SuIntJson, "{\"type\":\"string\",\"enum\":[\"auto\"]}"])}",
+      s"pick: ${suAnyOf(["{\"type\":\"string\",\"enum\":[\"auto\",\"none\"]}", PagesJson])}",
+      "literals: {\"enum\":[\"auto\",0]}",
+      "roots: {\"enum\":[\"on\",1,2,true]}",
+    ],
+  )
+
+@test("a union inside a vector, a map and another union's member")
+unionContainers()
+  assertEq(
+    fieldsOf(json.encoderSchema[SuHeld](), "SuHeld"),
+    [
+      s"many: ${suArrayOf(suAnyOf([SuIntJson, SuTextJson]))}",
+      s"byName: {\"type\":\"object\",\"additionalProperties\":${suAnyOf([SuIntJson, SuTextJson])}}",
+      s"listOr: ${suAnyOf([suArrayOf(SuIntJson), SuTextJson])}",
+      s"deep: ${suArrayOf(suAnyOf([suArrayOf(suAnyOf([SuBoolJson, SuIntJson])), SuTextJson]))}",
+    ],
+  )
+
+@test("an Option of a union and a union with an Option are one flat anyOf with null")
+unionNullable()
+  val intTextNull = suAnyOf([SuIntJson, SuTextJson, SuNullJson])
+  assertEq(
+    fieldsOf(json.encoderSchema[SuNull](), "SuNull"),
+    [
+      s"outside: $intTextNull",
+      s"inside: $intTextNull",
+      s"both: $intTextNull",
+      s"two: $intTextNull",
+      s"maybeItem: ${suAnyOf([SuTextJson, suRefTo("SuItem"), SuNullJson])}",
+      s"maybeSame: ${suAnyOf([SuTextJson, SuNullJson])}",
+      s"never: ${suAnyOf([SuIntJson, SuTextJson])}",
+      s"marked: $intTextNull",
+    ],
+  )
+
+@test("a union with a member that may be None is required but where None is left out")
+unionRequired()
+  assertEq(suOptionalOf(json.encoderSchema[SuNull](), "SuNull"), ["marked"])
+  assertEq(
+    suOptionalOf(json.encoderSchema[SuNull](omitNone = true), "SuNull"),
+    ["outside", "inside", "both", "two", "maybeItem", "maybeSame", "marked"],
+  )
+  val none: Option[int] = None
+  val noText: Option[string] = None
+  val noPeriod: Option[Period] = None
+  val value = SuNull(None, none, None, noText, None, noPeriod, 1, none)
+  assertEq(json.encode(value, omitNone = true), "{\"never\":1}")
+  assertEq(
+    json.encode(value),
+    "{\"outside\":null,\"inside\":null,\"both\":null,\"two\":null,\"maybeItem\":null,"
+      + "\"maybeSame\":null,\"never\":1}",
+  )
+
+@test("a member of a named type is its reference, its definition entered once")
+unionNamed()
+  val schema = json.encoderSchema[SuNamed]()
+  assertEq(
+    fieldsOf(schema, "SuNamed"),
+    [
+      s"first: ${suAnyOf([SuIntJson, suRefTo("SuItem"), suRefTo("SuNote")])}",
+      s"again: ${suAnyOf([SuTextJson, suRefTo("SuItem")])}",
+    ],
+  )
+  assertEq(schema.defs.map(d -> d.name), ["tests.SuNamed", "tests.SuItem", "tests.SuNote"])
+
+@test("a type that holds itself through a union ends at its name")
+unionRecursion()
+  val tree = json.encoderSchema[SuTree]()
+  assertEq(
+    fieldsOf(tree, "SuTree"),
+    [s"kids: ${suArrayOf(suAnyOf([SuTextJson, suRefTo("SuTree")]))}"],
+  )
+  assertEq(tree.defs.length, 1)
+  val left = json.encoderSchema[SuLeft | bool]()
+  assertEq(left.root.toJson().render, suAnyOf([SuBoolJson, suRefTo("SuLeft")]))
+  assertEq(fieldsOf(left, "SuLeft"), [s"right: ${suAnyOf([SuIntJson, suRefTo("SuRight")])}"])
+  assertEq(
+    fieldsOf(left, "SuRight"),
+    [s"left: ${suAnyOf([SuTextJson, suRefTo("SuLeft"), SuNullJson])}"],
+  )
+
+@test("a union in a generic type is that of the instance")
+unionGeneric()
+  assertEq(
+    fieldsOf(json.encoderSchema[SuBox[int]](), "SuBox[int]"),
+    [s"value: ${suAnyOf([SuIntJson, SuTextJson])}"],
+  )
+  assertEq(fieldsOf(json.encoderSchema[SuBox[string]](), "SuBox[string]"), [s"value: $SuTextJson"])
+  assertEq(
+    fieldsOf(json.encoderSchema[SuBox[bool | int]](), "SuBox[bool | int]"),
+    [s"value: ${suAnyOf([SuBoolJson, SuIntJson, SuTextJson])}"],
+  )
+
+@test("a union with a member of any value is any value, and may be left out")
+unionAnything()
+  assertEq(
+    fieldsOf(json.encoderSchema[SuAny](), "SuAny"),
+    [
+      "json: {}",
+      "quiet: {}",
+      "maybe: {}",
+      s"known: ${suAnyOf([SuIntJson, SuTextJson])}",
+      s"loud: ${suAnyOf([SuBoolJson, SuIntJson, SuTextJson])}",
+      s"maybeLoud: ${suAnyOf([SuIntJson, SuTextJson, SuNullJson])}",
+    ],
+  )
+  assertEq(
+    suOptionalOf(json.encoderSchema[SuAny](omitNone = true), "SuAny"),
+    ["json", "quiet", "maybe", "maybeLoud"],
+  )
+  assertEq(json.encoderSchema[SuQuiet]().root, SchemaType.Anything)
+
+@test("an AnyOfType of a program's own making is one flat anyOf, null and all")
+unionByHand()
+  val inner = SchemaType.AnyOfType([SchemaType.StringType, SchemaType.BoolType])
+  assertEq(
+    SchemaType.AnyOfType([SchemaType.StringType, SchemaType.NullableType(inner)]).toJson().render,
+    suAnyOf([SuTextJson, SuBoolJson, SuNullJson]),
+  )
+
+// Whether `value` is one the rendered schema `s` admits, its references being to `defs`.
+private suAdmits(s: Json, value: Json, defs: Json) -> bool =
+  s.asMembers.get.forall((key, rule) -> key match
+    "$ref" ->
+      val name = rule.asString.get
+      suAdmits(defs(name.stripPrefix(s"#/$$defs/")), value, defs)
+    "anyOf" -> rule.asVector.get.exists(r -> suAdmits(r, value, defs))
+    "oneOf" -> rule.asVector.get.filter(r -> suAdmits(r, value, defs)).length == 1
+    "enum" -> rule.asVector.get.contains(value)
+    "const" -> rule == value
+    "type" -> suIsOf(rule.asString.get, value)
+    "minimum" -> value.asReal.get >= rule.asReal.get
+    "maximum" -> value.asReal.get <= rule.asReal.get
+    "exclusiveMaximum" -> value.asReal.get < rule.asReal.get
+    "items" -> value.asVector.get.forall(v -> suAdmits(rule, v, defs))
+    "properties" ->
+      rule.asMembers.get.forall((k, r) -> value.get(k).forall(v -> suAdmits(r, v, defs)))
+    "required" -> rule.asVector.get.forall(k -> value.get(k.asString.get) is Some(_))
+    "additionalProperties" ->
+      val known = s.get("properties").flatMap(p -> p.asMembers).getOrElse([]).map((k, _) -> k)
+      value.asMembers.get.filter((k, _) -> not known.contains(k)).forall((_, v) ->
+        rule != Json.Bool(false) and suAdmits(rule, v, defs)
+      )
+    _ -> fail(s"no rule for $key")
+  )
+
+private suIsOf(name: string, value: Json) -> bool = name match
+  "null" -> value == Json.Null
+  "boolean" -> value.asBool is Some(_)
+  "integer" -> value.asLong is Some(_)
+  "number" -> value.asReal is Some(_)
+  "string" -> value.asString is Some(_)
+  "array" -> value.asVector is Some(_)
+  "object" -> value.asMembers is Some(_)
+  _ -> fail(s"no type $name")
+
+type SuSmall = bool | SuPages | SuShare | "auto"
+type SuEvery = SuSmall | Vector[int | string] | Option[SuItem] | SuNote | SuShape
+
+@test("what the encoder writes for each member fits the schema, and what no member writes does not")
+unionIsTheEncoders()
+  val schema = json.encoderSchema[SuEvery]().toJson()
+  val defs = schema("$defs")
+  val root = json.encoderSchema[SuEvery]().root.toJson()
+  val mixed: Vector[int | string] = [1, "two"]
+  val item: Option[SuItem] = Some(SuItem(3))
+  val none: Option[SuItem] = None
+  val values: Vector[SuEvery] = [
+    true,
+    SuPages(5000),
+    SuShare(0.5),
+    "auto",
+    mixed,
+    item,
+    none,
+    SuNote("n"),
+    SuRound(1.5),
+    SuEmpty,
+  ]
+  assertEq(values.length, 10)
+  for v in values
+    val written = json.encode(v)
+    assert(suAdmits(root, json.parse(written).ok.get, defs), written)
+  for other in [
+    "5001",
+    "1.5",
+    "\"other\"",
+    "[true]",
+    "{\"id\":\"3\"}",
+    "{\"kind\":\"Other\"}",
+    "{}",
+  ]
+    assert(not suAdmits(root, json.parse(other).ok.get, defs), other)

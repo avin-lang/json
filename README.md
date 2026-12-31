@@ -15,7 +15,7 @@ dependencies {
 ```
 
 or with `avin add github.com/avin-lang/json@0.0.14`. The package needs nothing beyond the standard
-library. json 0.0.14 needs avin 0.0.86 or later.
+library. json 0.0.14 needs avin 0.0.93 or later.
 
 ```avin
 import dev.avinlang.json
@@ -329,8 +329,8 @@ main()
 - **`json.decode[A](bytes: Array[byte], maxDepth)`** reads UTF-8 text given as bytes, bytes that are
   not UTF-8 an error at the first of them.
 - A type deriving them where a field's type lacks them is an error at the `derives` entry naming the
-  field. A union has an encoder where its members do, and no decoder; an open class has an encoder
-  and no decoder, since a value of its type could be of any subclass. A field typed as the `Map`
+  field. A union has an encoder where its members do, whose schema is any of theirs, and no decoder;
+  an open class has an encoder and no decoder, since a value of its type could be of any subclass. A field typed as the `Map`
   trait, as a map literal is, has both: it is written whatever map it holds, and read as a hash
   map, the map a literal builds.
 
@@ -438,7 +438,8 @@ json.decoderSchema[Guest]().toJson()  // wrapped here:
 | `Option[A]` | `anyOf` `A`'s and `{"type": "null"}`; an `Option` of an `Option` is no more than nullable, and a field of one is not required, written or read |
 | `Vector[A]`, `List[A]` | `{"type": "array", "items": …}` |
 | A map | `{"type": "object", "additionalProperties": …}`, the values' schema; a key is any string |
-| `Json`, a union such as `int \| string`, and a hand-written impl that does not give one | `{}`, any value |
+| A union such as `int \| string` | `{"anyOf": […]}` of its members' schemas: an `AnyOfType`, or an `EnumType` where every member is a literal type |
+| `Json`, and a hand-written impl that does not give one | `{}`, any value |
 | A type deriving the codec | `{"$ref": "#/$defs/<name>"}`, its definition under `$defs` |
 
 A ranged type's limits are in the schema, so a page of documentation made from it tells a reader what
@@ -463,7 +464,13 @@ The choices behind it:
   `real`'s read back as the same `real`s. A range over a range shows the narrower.
 - **A literal type is `EnumType(of, values)`**: `of` is its root's schema and the values are `Json`, in the
   order the program first writes them. A union of literal types of several roots, `"auto" | 0`, has the
-  values alone, its `of` being `Anything`; a union with any other member is any value.
+  values alone, those of one root together, its `of` being `Anything`.
+- **Any other union is `AnyOfType(of)`**, the schemas of its members in one order, however the union is
+  written: a ranged member's limits, a literal one's values, a deriving one's `$ref`. Equal schemas are
+  listed once, and one left alone stands without the `anyOf`; schemas one of which lies within the other,
+  as in `int | long`, both stay. A member that may be `None` puts one `null` beside the others, so
+  `Option[int | string]` and `Option[int] | string` have one schema, a single flat `anyOf`. A union
+  with a member of any value, such as `Json`, is any value.
 - **The decoder checks more than the schema shows.** A `where` and an `invariant` are code, which JSON
   Schema has no words for: a type with a `where` shows its interval if it has one and otherwise its
   root's schema, and a type with an invariant shows its fields. A `char` interval is not shown, since
@@ -489,7 +496,8 @@ The choices behind it:
   fields is that one object. A type of one variant has no tag. That the decoder wants the tag first
   is not said: JSON Schema has no order of members.
 - **A field of a schema not known may be `None`**: under `omitNone`, a field whose type is a
-  hand-written impl that gives no schema is not required, since its `isJsonNone` may say yes.
+  hand-written impl that gives no schema, or a union with such a member, is not required, since its
+  `isJsonNone` may say yes. Nor is a field of a union with an `Option` in it.
 - **The schema is a pair of defaulted statics**, `JsonEncoder.jsonEncoderSchema(defs)` and
   `JsonDecoder.jsonDecoderSchema(defs)`, so a hand-written impl says nothing and is any value, or
   overrides one to give its schema: a `SchemaType` alone, or a definition of its own, entered with

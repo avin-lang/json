@@ -180,11 +180,12 @@ boundedByHand()
     SchemaType.ArrayType(SchemaType.IntType),
   )
 
-@test("a union is any value, so a ranged member's limits are not shown")
-unionIsAnyValue()
+@test("a ranged member of a union shows its limits")
+unionShowsLimits()
+  val either = s"{\"anyOf\":[$PagesJson,{\"type\":\"string\"}]}"
   assertEq(
     fieldsOf(json.encoderSchema[SbEither](), "SbEither"),
-    ["either: {}", "many: {\"type\":\"array\",\"items\":{}}"],
+    [s"either: $either", s"many: {\"type\":\"array\",\"items\":$either}"],
   )
   assertEq(json.encode(SbEither("a", [SbPages(7)])), "{\"either\":\"a\",\"many\":[7]}")
 

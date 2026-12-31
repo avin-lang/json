@@ -15,8 +15,9 @@ trait JsonEncoder
   // Whether the value is an `Option`'s `None`, which a field that omits `None` leaves out.
   isJsonNone() -> bool = false
   // The schema of what `encode` writes, adding the definitions it reaches to `defs`: a derived
-  // encoder's is its definition's reference, and a hand-written impl's is `Anything` unless it says.
-  static jsonEncoderSchema(defs: SchemaDefs) -> SchemaType = Anything
+  // encoder's is its definition's reference, a union's is any of its members', and a hand-written
+  // impl's is `Anything` unless it says.
+  static jsonEncoderSchema(defs: SchemaDefs) -> SchemaType = unionSchema[Self](defs)
   // Whether the type is an `Option`, whose `None` is written `null`.
   static jsonEncodesOption() -> bool = false
   // Whether a field of the type is left out where its value is `None`, marked `@JsonOmitNone` or not:

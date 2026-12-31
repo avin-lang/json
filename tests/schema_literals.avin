@@ -59,17 +59,15 @@ literalSchemaContainers()
       "listed: {\"type\":\"array\",\"items\":{\"type\":\"integer\",\"enum\":[1,2]}}",
       s"byName: {\"type\":\"object\",\"additionalProperties\":$MethodJson}",
       "size: {\"enum\":[\"auto\",0]}",
-      "width: {}",
+      "width: {\"anyOf\":[{\"type\":\"integer\",\"minimum\":-2147483648,\"maximum\":2147483647},"
+        + "{\"type\":\"string\",\"enum\":[\"auto\"]}]}",
     ],
   )
 
-@test("a union of literals is always written, and one of any value may be left out")
+@test("a union without an Option is always written, whether of literals alone or not")
 literalSchemaRequired()
   val written = json.encoderSchema[SlHeld](omitNone = true).definition("tests.SlHeld").get
-  assertEq(
-    written.variants(0).fields.filter(f -> not f.required).map(f -> f.key),
-    ["maybe", "width"],
-  )
+  assertEq(written.variants(0).fields.filter(f -> not f.required).map(f -> f.key), ["maybe"])
 
 @test("a literal type at the root of a schema")
 literalSchemaRoot()

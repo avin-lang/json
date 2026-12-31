@@ -35,6 +35,9 @@ data SchemaType
   FormatType(format: string)
   // `null`, or a value of `of`: an `Option`.
   NullableType(of: SchemaType)
+  // A value of any of the schemas `of`, one for each member of a union such as `int | string`, in one
+  // order however the union is written.
+  AnyOfType(of: Vector[SchemaType])
   // An array of values of `items`: a `Vector` or a `List`.
   ArrayType(items: SchemaType)
   // An object whose every member's value is of `values`: a map.
@@ -109,11 +112,12 @@ private narrowed(s: SchemaType, t: FieldType) -> SchemaType =
   val values = t.literals()
   if values.nonEmpty then listing(s, values) else bounded(s, t)
 
-// `s` limited to `values`, where `s` is the schema of their root, or `Anything`, which a union of several
-// roots has. An impl of the program's own that gives another schema writes something else than the
-// values, so its schema stands.
+// `s` limited to `values`, where `s` is the schema of their root, or that of a union of several roots,
+// whose values are one list. An impl of the program's own that gives another schema writes something
+// else than the values, so its schema stands.
 private listing(s: SchemaType, values: Vector[TypeLiteral]) -> SchemaType = s match
-  Anything | BoolType | IntType | LongType | StringType -> EnumType(s, values.map(literalJson))
+  BoolType | IntType | LongType | StringType -> EnumType(s, values.map(literalJson))
+  AnyOfType(_) -> EnumType(Anything, values.map(literalJson))
   _ -> s
 
 private literalJson(value: TypeLiteral) -> Json = value match
@@ -143,10 +147,35 @@ private nullable(of: SchemaType) -> SchemaType = of match
   NullableType(_) -> of
   _ -> NullableType(of)
 
+// The schema of the union `A`, made of its members', or `Anything` where `A` is no union.
+private unionSchema[A: JsonEncoder](defs: SchemaDefs) -> SchemaType =
+  anyOf(walkMembers[A](MemberSchemas(defs, Vector())).schemas)
+
+// Collects the schema of each member of a union.
+private data MemberSchemas(defs: SchemaDefs, schemas: Vector[SchemaType])
+
+impl MemberSchemas
+  member[M: JsonEncoder]() -> MemberSchemas =
+    MemberSchemas(defs, schemas :+ defs.encoderSchemaOf[M]())
+
+// A value of any of `schemas`: each once, one left alone as itself, and `null` told of the whole where
+// any of them admits it. It is `Anything` where one of them is, and where there are none.
+private anyOf(schemas: Vector[SchemaType]) -> SchemaType =
+  val values = schemas.map(withoutNull).distinct
+  if values.isEmpty or values.contains(Anything) then Anything
+  else
+    val whole = if values.length == 1 then values(0) else AnyOfType(values)
+    if schemas.exists(mayBeNone) then nullable(whole) else whole
+
+private withoutNull(s: SchemaType) -> SchemaType = s match
+  NullableType(of) -> of
+  _ -> s
+
 // Whether a value of the schema may be an `Option`'s `None`, which a writer omitting `None` leaves out:
-// a nullable one, or one not known.
+// a nullable one, one of several of which one is, or one not known.
 private mayBeNone(s: SchemaType) -> bool = s match
   NullableType(_) -> true
+  AnyOfType(of) -> of.exists(mayBeNone)
   Anything -> true
   _ -> false
 
@@ -253,11 +282,16 @@ private typeMembers(s: SchemaType) -> Vector[(string, Json)] = s match
       ++ [("enum", Json.Arr(values))]
   StringType -> Vector(("type", Json.Str("string")))
   FormatType(format) -> Vector(("type", Json.Str("string")), ("format", Json.Str(format)))
-  NullableType(of) ->
-    Vector(("anyOf", Json.Arr(Vector(of.toJson(), Json.obj(("type", Json.Str("null")))))))
+  NullableType(_) | AnyOfType(_) -> Vector(("anyOf", Json.Arr(alternatives(s).distinct)))
   ArrayType(items) -> Vector(("type", Json.Str("array")), ("items", items.toJson()))
   MapType(values) -> Vector(("type", Json.Str("object")), ("additionalProperties", values.toJson()))
   RefType(name) -> Vector(("$ref", Json.Str("#/$defs/" + refFragment(name))))
+
+// The schemas `s` is any of, those of a union in an `Option` beside its `null`.
+private alternatives(s: SchemaType) -> Vector[Json] = s match
+  NullableType(of) -> alternatives(of) :+ Json.obj(("type", Json.Str("null")))
+  AnyOfType(of) -> of.flatMap(alternatives)
+  _ -> Vector(s.toJson())
 
 // A definition: one object schema per variant with fields, and one for every variant without fields
 // together, its tag one of their names, placed where the first of them is; several are `oneOf` them.
